@@ -723,6 +723,45 @@ select.field {
   font-size: 14px;
 }
 
+/* Level with the floating bar, or just above it where the bar fills the width. */
+.to-top {
+  position: fixed;
+  right: 16px;
+  bottom: calc(30px + env(safe-area-inset-bottom, 0px));
+  z-index: 38;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: var(--shadow);
+}
+
+.to-top:hover {
+  background: var(--charcoal);
+  color: var(--white);
+}
+
+@media (max-width: 460px) {
+  .to-top {
+    bottom: var(--tabs);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .to-top {
+    animation: to-top-in 0.2s ease-out;
+  }
+
+  @keyframes to-top-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+}
+
 /* ── Sign photos and cards ──────────────────────────────────────────────── */
 
 .photo {
@@ -1423,6 +1462,7 @@ select.field {
 
 .plate-crop img {
   width: 100%;
+  height: auto;
 }
 
 .hand-cards {

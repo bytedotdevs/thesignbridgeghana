@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Route, Routes, useLocation, useNavigationType } fr
 import { DictionaryProvider } from './context/DictionaryContext';
 import { FavoritesProvider } from './context/FavoritesContext';
 import { AppHeader } from './components/common/AppHeader';
+import { BackToTop } from './components/common/BackToTop';
 import { AppFooter } from './components/common/AppFooter';
 import { ToastContainer } from './components/common/Toast';
 import { PWAInstallPrompt } from './components/common/PWAInstallPrompt';
@@ -98,6 +99,7 @@ const AppContent: React.FC = () => {
         </Suspense>
       </main>
       <AppFooter />
+      <BackToTop />
       <ToastContainer />
       <PWAInstallPrompt />
     </>
