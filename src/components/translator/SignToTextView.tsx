@@ -229,7 +229,7 @@ export const SignToTextView: React.FC = () => {
   return (
     <>
       <p className="note prose">
-        This compares your hands with the dictionary photos. A photo cannot show movement, so it
+        This compares your hands with the dictionary photos and their arrows. It
         often guesses wrong. Check each guess, and do not rely on it for anything important.
       </p>
 

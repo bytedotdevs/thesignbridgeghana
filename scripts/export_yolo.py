@@ -1,10 +1,10 @@
-"""Make public/detector/yolo11n.onnx, the model that finds the signer.
+"""Make public/detector/yolo11n-pose.onnx, the model that finds the signer's body.
 
 Exports Ultralytics YOLO11n (AGPL-3.0) at 416 x 416, then stores its weights in
 half precision so visitors download half as much.
 
 Usage: python scripts/export_yolo.py
-Needs ultralytics, onnx and onnxslim. Downloads yolo11n.pt if it is not here.
+Needs ultralytics, onnx and onnxslim. Downloads yolo11n-pose.pt if it is not here.
 """
 
 from pathlib import Path
@@ -14,11 +14,11 @@ import onnx
 from onnx import TensorProto, helper, numpy_helper
 from ultralytics import YOLO
 
-OUT = Path(__file__).resolve().parent.parent / "public" / "detector" / "yolo11n.onnx"
+OUT = Path(__file__).resolve().parent.parent / "public" / "detector" / "yolo11n-pose.onnx"
 
 
 def main() -> None:
-    model = onnx.load(YOLO("yolo11n.pt").export(format="onnx", imgsz=416, opset=17))
+    model = onnx.load(YOLO("yolo11n-pose.pt").export(format="onnx", imgsz=416, opset=17))
     weights = model.graph.initializer
     casts = []
     for full in list(weights):

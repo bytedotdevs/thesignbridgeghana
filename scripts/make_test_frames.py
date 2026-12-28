@@ -1,12 +1,14 @@
 """Make camera-like test pictures from the dictionary photos with OpenCV.
 
 Each photo is placed in a wide frame at another size, tilt and lens angle, with
-different light, blur and noise. sign_photos.mjs then checks how often the
-camera code finds the right sign in them.
+different light, blur and noise. Arrows and the faded extra hands are painted
+out first, since a camera never sees them. check_signs.mjs then checks how often
+the camera code finds the right sign in them.
 
-Usage: python scripts/make_test_frames.py <folder> [every]
-       node scripts/sign_photos.mjs check <folder>
-Needs opencv-python and numpy. `every` takes one photo in that many (default 5).
+Usage: python scripts/make_test_frames.py <extras.json> <folder> [every] [from]
+       node scripts/check_signs.mjs <folder>
+Needs opencv-python and numpy. read_dictionary_photos.py writes extras.json.
+`every` takes one photo in that many (default 5), starting at photo `from`.
 """
 
 import json
@@ -21,9 +23,23 @@ WIDTH, HEIGHT = 960, 540
 WALL = (190, 195, 200)
 
 
-def make_frame(sign: dict, seed: int) -> np.ndarray:
+def paint_out(scan: np.ndarray, extras: dict) -> np.ndarray:
+    """Removes the arrows and faded hands that were added to a photo."""
+    size = np.array([scan.shape[1], scan.shape[0]])
+    thick = max(scan.shape) // 40
+    mask = np.zeros(scan.shape[:2], np.uint8)
+    for hand in extras["hands"]:
+        hull = cv2.convexHull((np.array(hand) * size).astype(np.int32))
+        cv2.fillConvexPoly(mask, hull, 255)
+        cv2.polylines(mask, [hull], True, 255, thick * 2)
+    for arrow in extras["arrows"]:
+        cv2.polylines(mask, [(np.array(arrow) * size).astype(np.int32)], False, 255, thick)
+    return cv2.inpaint(scan, mask, 5, cv2.INPAINT_TELEA) if mask.any() else scan
+
+
+def make_frame(sign: dict, extras: dict, seed: int) -> np.ndarray:
     rng = np.random.default_rng(seed)
-    scan = cv2.imread(str(PUBLIC / sign["image"].lstrip("/")))
+    scan = paint_out(cv2.imread(str(PUBLIC / sign["image"].lstrip("/"))), extras)
     height, width = scan.shape[:2]
     x, y, w, h = sign["frame"]
     photo = scan[int(y * height) : int((y + h) * height), int(x * width) : int((x + w) * width)]
@@ -46,12 +62,15 @@ def make_frame(sign: dict, seed: int) -> np.ndarray:
 
 
 def main() -> None:
-    out = Path(sys.argv[1])
-    every = int(sys.argv[2]) if len(sys.argv) > 2 else 5
+    extras = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    out = Path(sys.argv[2])
+    every = int(sys.argv[3]) if len(sys.argv) > 3 else 5
+    first = int(sys.argv[4]) if len(sys.argv) > 4 else 0
     out.mkdir(parents=True, exist_ok=True)
     signs = json.loads((PUBLIC / "data/dictionary/index.json").read_text(encoding="utf-8"))
-    for seed, sign in list(enumerate(signs))[::every]:
-        cv2.imwrite(str(out / f"{sign['slug']}.jpg"), make_frame(sign, seed))
+    for seed, sign in list(enumerate(signs))[first::every]:
+        frame = make_frame(sign, extras[sign["slug"]], seed)
+        cv2.imwrite(str(out / f"{sign['slug']}.jpg"), frame)
 
 
 if __name__ == "__main__":

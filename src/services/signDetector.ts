@@ -1,24 +1,26 @@
 /**
  * Camera sign guessing, all on the device.
  *
- * 1. YOLO finds the person signing, and the picture is cropped to them.
- * 2. MediaPipe finds the points of both hands, and the face, in that crop.
- * 3. The hands are compared with the hands in all the dictionary photos.
+ * 1. YOLO finds the person signing, their shoulders and their face, and the
+ *    picture is cropped to them.
+ * 2. MediaPipe finds the points of both hands in that crop.
+ * 3. The hands are compared with every sign's hands, places and arrow.
  *
- * The book has one still photo per sign, so movement is not compared and
- * results are guesses.
+ * The book has one still photo per sign, so results are guesses.
  */
 
-import type { FaceDetector, HandLandmarker } from '@mediapipe/tasks-vision';
+import type { HandLandmarker } from '@mediapipe/tasks-vision';
+import { dictionaryService } from './dictionaryService';
 import type { PersonBox } from './personFinder.worker';
 import {
   closestSigns,
   measureHand,
-  unpackPose,
+  placeHands,
+  unpackSign,
   type Match,
   type Point,
+  type SignPhoto,
   type SignPose,
-  type StoredPose,
 } from './signMatcher';
 
 const FILES = '/detector/';
@@ -89,15 +91,10 @@ async function downloadAll(onProgress: Progress): Promise<Map<string, ArrayBuffe
   return new Map(entries);
 }
 
-let signPhotos: Promise<{ slug: string; pose: SignPose }[]> | null = null;
+let signPhotos: Promise<SignPhoto[]> | null = null;
 
 const loadSignPhotos = () => {
-  signPhotos ??= fetch('/data/dictionary/hand-poses.json')
-    .then((res) => {
-      if (!res.ok) throw new Error('The sign photos did not load');
-      return res.json() as Promise<StoredPose[]>;
-    })
-    .then((stored) => stored.map((entry) => ({ slug: entry[0], pose: unpackPose(entry) })));
+  signPhotos ??= dictionaryService.getFigures().then((data) => data.signs.map(unpackSign));
   signPhotos.catch(() => (signPhotos = null));
   return signPhotos;
 };
@@ -106,8 +103,8 @@ const loadSignPhotos = () => {
  * tasks-vision is pinned to 0.10.21 on purpose. Newer versions (1.2.0 and 1.5.0
  * were checked) send usage logs to Google, and this page promises privacy.
  */
-async function loadTrackers(files: Map<string, ArrayBuffer>, runningMode: 'IMAGE' | 'VIDEO') {
-  const { FaceDetector, HandLandmarker } = await import('@mediapipe/tasks-vision');
+async function loadHandTracker(files: Map<string, ArrayBuffer>, runningMode: 'IMAGE' | 'VIDEO') {
+  const { HandLandmarker } = await import('@mediapipe/tasks-vision');
   const wasm = URL.createObjectURL(
     new Blob([files.get('vision_wasm_internal.wasm')!], { type: 'application/wasm' })
   );
@@ -120,16 +117,13 @@ async function loadTrackers(files: Map<string, ArrayBuffer>, runningMode: 'IMAGE
     runningMode,
   });
   try {
-    // One after the other: both load through the same global script.
-    const hands = await HandLandmarker.createFromOptions(fileset, {
+    return await HandLandmarker.createFromOptions(fileset, {
       ...model('hand_landmarker.task'),
       numHands: 2,
       minHandDetectionConfidence: 0.3,
       minHandPresenceConfidence: 0.3,
       minTrackingConfidence: 0.4,
     });
-    const face = await FaceDetector.createFromOptions(fileset, model('face_detector.tflite'));
-    return { hands, face };
   } finally {
     URL.revokeObjectURL(wasm);
   }
@@ -165,7 +159,7 @@ class PersonFinder {
     this.worker.postMessage({
       load: {
         wasm: files.get('ort-wasm-simd-threaded.wasm'),
-        model: files.get('yolo11n.onnx'),
+        model: files.get('yolo11n-pose.onnx'),
         loader: new URL(`${FILES}ort-wasm-simd-threaded.mjs`, location.href).href,
       },
     });
@@ -240,55 +234,39 @@ function drawCrop(
 }
 
 type HandResult = ReturnType<HandLandmarker['detect']>;
-type FaceResult = ReturnType<FaceDetector['detect']>;
 
 const toPicture = (result: HandResult, crop: Box): Point[][] =>
   result.landmarks.map((hand) =>
     hand.map((p) => ({ x: crop.x + p.x * crop.w, y: crop.y + p.y * crop.h, z: p.z * crop.w }))
   );
 
-function faceIn(
-  result: FaceResult,
-  canvas: HTMLCanvasElement,
-  crop: Box,
-  aspect: number
-): SignPose['face'] {
-  const box = result.detections[0]?.boundingBox;
-  if (!box) return null;
-  return {
-    x: (crop.x + ((box.originX + box.width / 2) / canvas.width) * crop.w) * aspect,
-    y: crop.y + ((box.originY + box.height / 2) / canvas.height) * crop.h,
-    size: (box.height / canvas.height) * crop.h,
-  };
-}
+/** The signer's body points in the same units as measured hands. */
+const bodyOf = (person: PersonBox | null, aspect: number) =>
+  person && person.body.map(([x, y, score]): [number, number, number] => [x * aspect, y, score]);
 
 /**
- * Reads single pictures, for the scripts that prepare and check the photo data.
- * `findPerson` is off for the dictionary photos, which are already close-ups.
+ * Reads single pictures, for the script that checks how often signs are found.
  */
 export async function pictureReader() {
   const files = await downloadAll(() => undefined);
-  const { hands, face } = await loadTrackers(files, 'IMAGE');
+  const hands = await loadHandTracker(files, 'IMAGE');
   const finder = new PersonFinder(files);
   await finder.ready;
   const canvas = document.createElement('canvas');
-  return async (picture: ImageBitmap, findPerson: boolean): Promise<SignPose> => {
+  return async (picture: ImageBitmap): Promise<SignPose> => {
     const { width, height } = picture;
     const aspect = width / height;
-    const people = findPerson ? await finder.find(await createImageBitmap(picture)) : [];
-    const crop = cropAround(nearest(people));
+    const person = nearest(await finder.find(await createImageBitmap(picture)));
+    const crop = cropAround(person);
     drawCrop(canvas, picture, width, height, crop);
-    return {
-      hands: toPicture(hands.detect(canvas), crop).map((hand) => measureHand(hand, aspect)),
-      face: faceIn(face.detect(canvas), canvas, crop, aspect),
-    };
+    const found = toPicture(hands.detect(canvas), crop).map((hand) => measureHand(hand, aspect));
+    return placeHands(found, bodyOf(person, aspect));
   };
 }
 
 // ── Reading the camera ───────────────────────────────────────────────────────
 
-const PERSON_EVERY_MS = 700;
-const FACE_EVERY_MS = 200;
+const PERSON_EVERY_MS = 500;
 /** A guess needs this long, and this many readings, of the same hands. */
 const WINDOW_MS = 1200;
 const MIN_READINGS = 3;
@@ -327,25 +305,21 @@ export class SignDetector {
     downloads.catch(() => (downloads = null));
     const [files, signs] = await Promise.all([downloads, loadSignPhotos()]);
     if (stale()) return;
-    const { hands, face } = await loadTrackers(files, 'VIDEO');
+    const hands = await loadHandTracker(files, 'VIDEO');
     if (stale()) {
       hands.close();
-      face.close();
       return;
     }
     const finder = new PersonFinder(files);
     this.close = () => {
       hands.close();
-      face.close();
       finder.close();
     };
 
     const canvas = document.createElement('canvas');
     let person: PersonBox | null = null;
     let crop = WHOLE;
-    let facePose: SignPose['face'] = null;
     let personAt = -Infinity;
-    let faceAt = -Infinity;
     let handsAt = -Infinity;
     let readings: { at: number; matches: Match[] }[] = [];
     let lastGuess = '';
@@ -370,10 +344,6 @@ export class SignDetector {
 
       drawCrop(canvas, video, width, height, crop);
       const found = toPicture(hands.detectForVideo(canvas, now), crop);
-      if (now - faceAt > FACE_EVERY_MS) {
-        faceAt = now;
-        facePose = faceIn(face.detectForVideo(canvas, now), canvas, crop, aspect);
-      }
       this.on.frame({ hands: found, person });
 
       if (!found.length) {
@@ -387,7 +357,8 @@ export class SignDetector {
       }
       handsAt = now;
       this.on.hands(true);
-      const pose = { hands: found.map((hand) => measureHand(hand, aspect)), face: facePose };
+      const measured = found.map((hand) => measureHand(hand, aspect));
+      const pose = placeHands(measured, bodyOf(person, aspect));
       readings.push({ at: now, matches: closestSigns(pose, signs, CLOSEST) });
       readings = readings.filter((r) => now - r.at < WINDOW_MS);
 

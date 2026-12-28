@@ -106,17 +106,16 @@ SignBridgeGhana bridges deaf and hearing communities through:
 The Translation Studio (`/translate`) consists of three production subsystems:
 
 1. **Sign → Text & Audio (Camera AI)**:
-   - YOLO11n finds the signer in a worker (`personFinder.worker.ts`) so the picture can be cropped to them.
-   - MediaPipe hand and face models find the 21 points of each hand and where the face is.
-   - `signMatcher.ts` compares hand shape, the distance between the hands and their place beside the face with the poses read from 1,491 of the 1,514 dictionary photos (`hand-poses.json`).
-   - Photos hold no movement, so signs that differ only in movement cannot be told apart. The page offers the closest sign and three others.
-   - `python scripts/export_yolo.py` rebuilds the YOLO11 model file. Everything runs on the device. `@mediapipe/tasks-vision` is pinned to 0.10.21 because newer versions send usage logs to Google.
-   - `node scripts/sign_photos.mjs read` rebuilds `hand-poses.json` after photos change. `python scripts/make_test_frames.py <folder>` (OpenCV) and then `node scripts/sign_photos.mjs check <folder>` measure how often it finds the right sign.
+   - YOLO11n-pose finds the signer, their shoulders and their face in a worker (`personFinder.worker.ts`).
+   - MediaPipe finds the 21 points of each hand.
+   - `signMatcher.ts` compares hand shapes, their place beside the body and the path of the arrow with every sign in `figures.json`. The page offers the closest sign and three others.
+   - Everything runs on the device. `@mediapipe/tasks-vision` is pinned to 0.10.21 because newer versions send usage logs to Google.
    - Speaks detected words aloud using **Web Speech API SpeechSynthesis**.
-2. **Text/Voice → Sign (2D Skeletal Avatar Engine)**:
-   - High-fidelity 2D Canvas skeletal avatar with forward-kinematics arm articulation and face-level sign reach (e.g., forehead, chin, mouth).
-   - Detailed 5-finger articulation with 3 segments per finger (MCP, PIP, DIP) and directional movement arrows directly matching GSL dictionary notations.
-   - Realistic facial expressions (eyebrows, eyes with catchlights, mouth shapes) synchronized with sign categories.
+2. **Text/Voice → Sign (2D signing figure)**:
+   - `signingFigure.ts` draws a figure that copies the dictionary: arms, hand shapes and movement come from each sign's own photo and arrow.
+   - Letters and numbers come from the book's alphabet and number pictures.
+   - `python scripts/read_dictionary_photos.py extras.json` reads all 1,514 photos into `public/data/dictionary/figures.json`, with YOLO11 for arms, MediaPipe for hands and OpenCV for arrows. Run it again when photos change.
+   - `python scripts/make_test_frames.py extras.json <folder>` and `node scripts/check_signs.mjs <folder>` measure how often the camera finds the right sign. `python scripts/export_yolo.py` rebuilds the YOLO11 model file.
    - Accepts typed English or speech via **Web Speech Recognition** and synchronizes with official GSL dictionary cards.
 3. **Interactive Sign Composer**:
    - Allows educators and learners to arrange custom GSL sign sequences with timing and dwell controls.
@@ -233,4 +232,4 @@ Please read [`docs/COLLAB.md`](docs/COLLAB.md) before submitting code, animation
 
 This project is open-source software licensed under the [MIT License](LICENSE).
 
-The camera uses the [YOLO11n](https://github.com/ultralytics/ultralytics) model from Ultralytics (`public/detector/yolo11n.onnx`), which is licensed under [AGPL-3.0](https://ultralytics.com/license), not MIT. It is exported at 416 × 416 with its weights stored in half precision. The camera also uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) models (Apache 2.0) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
+The camera uses the [YOLO11n-pose](https://github.com/ultralytics/ultralytics) model from Ultralytics (`public/detector/yolo11n-pose.onnx`), which is licensed under [AGPL-3.0](https://ultralytics.com/license), not MIT. It is exported at 416 × 416 with its weights stored in half precision. The camera also uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) models (Apache 2.0) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).

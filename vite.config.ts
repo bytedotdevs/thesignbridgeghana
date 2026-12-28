@@ -17,7 +17,7 @@ const ENGINES = [
   modules(`${ORT}ort-wasm-simd-threaded.mjs`),
   modules(`${ORT}ort-wasm-simd-threaded.wasm`),
 ];
-const MODELS = ['hand_landmarker.task', 'face_detector.tflite', 'yolo11n.onnx'].map((file) =>
+const MODELS = ['hand_landmarker.task', 'yolo11n-pose.onnx'].map((file) =>
   path.resolve(__dirname, 'public', DETECTOR_BASE, file)
 );
 
