@@ -669,61 +669,39 @@ select.field {
 .footer {
   background: var(--charcoal);
   color: var(--white);
-  padding-block: clamp(24px, 4vw, 56px) 40px;
+  padding-block: 20px;
   border-radius: var(--leaf) 0 0;
 }
 
-.footer-thanks {
-  display: grid;
-  grid-template-columns: auto minmax(0, 480px);
-  align-items: end;
+.footer .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px 32px;
-  padding-bottom: 0;
-  overflow: hidden;
+  gap: 4px 32px;
 }
 
-.footer-thanks > :first-child {
-  align-self: center;
-  padding-bottom: clamp(18px, 2.4vw, 32px);
-}
-
-.footer-thanks p {
-  margin-top: 6px;
-}
-
-.footer-main {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-  gap: 32px clamp(20px, 4vw, 64px);
-  padding-block: clamp(32px, 5vw, 64px) clamp(24px, 3vw, 40px);
-}
-
-.footer-about > * + * {
-  margin-top: 16px;
-}
-
-.footer-about > p:not(.brand) {
-  max-width: 36ch;
+.footer .brand {
+  font-size: 18px;
 }
 
 .footer-logo {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--white);
 }
 
 .footer-logo img {
-  height: 32px;
+  height: 27px;
 }
 
-.footer h3 {
-  margin-bottom: 8px;
-  color: var(--lime);
-  font-size: 17px;
+.footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
 }
 
 .footer nav a {
@@ -733,8 +711,7 @@ select.field {
   text-decoration: none;
 }
 
-.footer nav a:hover,
-.footer-source a {
+.footer nav a:hover {
   text-decoration: underline;
   text-decoration-color: var(--lime);
   text-decoration-thickness: 3px;
@@ -742,31 +719,46 @@ select.field {
 }
 
 .footer-source {
-  padding-top: 20px;
-  border-top: 1px solid #575253;
   color: #d5d1d1;
-  font-size: 15px;
+  font-size: 14px;
 }
 
-@media (max-width: 860px) {
-  .footer-main {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .footer .footer-about {
-    grid-column: 1 / -1;
-  }
+/* Level with the floating bar, or just above it where the bar fills the width. */
+.to-top {
+  position: fixed;
+  right: 16px;
+  bottom: calc(30px + env(safe-area-inset-bottom, 0px));
+  z-index: 38;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: var(--shadow);
 }
 
-@media (max-width: 720px) {
-  .footer-thanks {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.to-top:hover {
+  background: var(--charcoal);
+  color: var(--white);
 }
 
 @media (max-width: 460px) {
-  .footer-main {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .to-top {
+    bottom: var(--tabs);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .to-top {
+    animation: to-top-in 0.2s ease-out;
+  }
+
+  @keyframes to-top-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
   }
 }
 
@@ -1470,6 +1462,7 @@ select.field {
 
 .plate-crop img {
   width: 100%;
+  height: auto;
 }
 
 .hand-cards {
@@ -1531,6 +1524,139 @@ select.field {
   margin: auto 4px 0;
   padding-block: 12px 20px;
   font-size: 15px;
+}
+
+/* ── About ─────────────────────────────────────────────────────────────── */
+
+.raised {
+  position: relative;
+  border-radius: 0 var(--leaf) var(--leaf);
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
+
+.raised:has(.tile-link:focus-visible) {
+  outline: 3px solid var(--charcoal);
+  outline-offset: 2px;
+}
+
+.raised .tile-link {
+  display: inline;
+}
+
+.about-top {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(28px, 4vw, 64px);
+  padding-block: clamp(32px, 5vw, 72px);
+}
+
+/* The line runs behind the cards only, so it never crosses the text. */
+.about-host .ribbon {
+  left: 42%;
+  width: 58%;
+}
+
+.about-top .lede {
+  margin-top: 18px;
+}
+
+.about-name {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 1.6vw, 24px);
+}
+
+.about-name li {
+  overflow: hidden;
+}
+
+/* The three cards step down like a bridge's near side, crown and far side. */
+.about-name li:nth-child(odd) {
+  margin-top: clamp(16px, 3vw, 44px);
+}
+
+.about-name li:nth-child(2) {
+  margin-bottom: clamp(16px, 3vw, 44px);
+}
+
+.about-name p {
+  min-height: 58px;
+  padding: 14px clamp(8px, 1.4vw, 20px) 18px;
+  font-size: clamp(14px, 1.3vw, 18px);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.about-source {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: clamp(32px, 6vw, 96px);
+}
+
+.about-source .btn {
+  margin-top: 24px;
+}
+
+.about-entry {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  overflow: hidden;
+}
+
+.about-entry > div {
+  align-content: center;
+  display: grid;
+  gap: 10px;
+  padding: clamp(16px, 2vw, 28px);
+}
+
+.about-entry mark {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: inherit;
+  font-weight: 600;
+}
+
+.about-trust {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: clamp(16px, 2vw, 28px);
+  margin-top: clamp(20px, 3vw, 36px);
+}
+
+.about-trust li {
+  padding: clamp(20px, 2.2vw, 30px);
+}
+
+.about-trust h3 {
+  margin: 20px 0 8px;
+}
+
+@media (max-width: 900px) {
+  .about-top,
+  .about-source {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .about-host .ribbon {
+    inset: auto 0 0;
+    width: 100%;
+    height: 48%;
+  }
+}
+
+@media (max-width: 480px) {
+  .about-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .about-entry .photo {
+    aspect-ratio: 4 / 3;
+  }
 }
 
 /* ── Topics ────────────────────────────────────────────────────────────── */
