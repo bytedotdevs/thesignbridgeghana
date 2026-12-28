@@ -1,9 +1,9 @@
 /**
  * Text or speech in, signs out.
  *
- * Looks up each word in the dictionary, then shows the photos in order. Words
- * that are not in the book are fingerspelled. A drawn figure can play along,
- * but it only approximates the signs, so it starts hidden.
+ * Looks up each word in the dictionary, then a drawn figure signs the words in
+ * order beside their photos. Words that are not in the book are fingerspelled.
+ * The figure only approximates the signs, so the photo is always shown too.
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -42,6 +42,7 @@ const SAMPLE_SENTENCES = [
 export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialText }) => {
   const { searchIndex } = useDictionary();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const playerRef = useRef<HTMLDivElement>(null);
   const rigRef = useRef<AvatarRig | null>(null);
   const rafRef = useRef<number | null>(null);
   const recognitionRef = useRef<any>(null);
@@ -54,7 +55,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
   const [isListening, setIsListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [ttsEnabled, setTtsEnabled] = useState(true);
-  const [showFigure, setShowFigure] = useState(false);
+  const [showFigure, setShowFigure] = useState(true);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const speedRef = useRef<number>(1.0);
   useEffect(() => {
@@ -88,9 +89,8 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
       const parent = canvas.parentElement;
       if (!parent) return;
       const w = Math.max(parent.clientWidth, 280);
-      // On mobile, use a taller ratio so the avatar isn't squished
-      // On desktop, cap at 460px for comfortable viewing
-      const h = Math.round(Math.min(w * (w < 500 ? 0.9 : 0.72), 560));
+      // Close to square, to sit level with the photo beside it
+      const h = Math.round(Math.min(w * 0.9, 560));
       const density = Math.min(window.devicePixelRatio || 1, 2);
       if (canvas.style.width === `${w}px` && canvas.style.height === `${h}px`) return;
       canvas.style.width = `${w}px`;
@@ -340,6 +340,9 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
     composeSequence(text);
     setIsPlaying(true);
     requestAnimationFrame(() => {
+      // Bring the whole figure on screen, above the floating bar.
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      playerRef.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
       playAnimation();
     });
   };
@@ -399,7 +402,16 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
         </p>
       )}
 
-      <div className="player raised">
+      <div ref={playerRef} className={showFigure ? 'player raised with-figure' : 'player raised'}>
+        {showFigure && (
+          <div className="player-figure">
+            <canvas
+              ref={canvasRef}
+              role="img"
+              aria-label={current ? `Figure signing ${current.word}` : 'Signing figure'}
+            />
+          </div>
+        )}
         {current && (
           <div className="player-photo" key={currentWordIdx}>
             <SequencePicture seq={current} />
@@ -473,23 +485,9 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
                 checked={showFigure}
                 onChange={(e) => setShowFigure(e.target.checked)}
               />
-              Show a drawn figure
+              Show the signing figure
             </label>
           </div>
-          {showFigure && (
-            <div className="player-figure">
-              <div>
-                <canvas
-                  ref={canvasRef}
-                  role="img"
-                  aria-label={current ? `Figure signing ${current.word}` : 'Signing figure'}
-                />
-              </div>
-              <p className="small">
-                The figure is a rough guide and is often wrong. Copy the photo.
-              </p>
-            </div>
-          )}
         </div>
       </div>
 
@@ -529,6 +527,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
       )}
 
       <p className="quiet prose">
+        {showFigure && 'The figure is a rough guide, so copy the photo when the two differ. '}
         The signs follow the order of your words. Ghanaian Sign Language has its own grammar, so a
         deaf signer may order them differently.
       </p>

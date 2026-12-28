@@ -50,9 +50,16 @@ headwords narrow to 75% width instead of shrinking or breaking.
 - A sign's photo grows from its card into its page (`SignLink.tsx`).
 - All of it is off for people who ask for reduced motion.
 
+## Desktop
+
+Pages stop at 1200px wide and use tight spacing. A photo card must fit on a laptop
+screen whole, so sign photos stay around 340 to 420px. The rules sit together at
+the end of `index.css`.
+
 ## Photos
 
-The photo always leads. The drawn figure is a rough guide, so it starts hidden.
+The signing figure on Translate is always on to start with, with the photo beside
+it. The figure is a rough guide, so the photo is never dropped.
 
 `scripts/detect_frames.py` finds the square photo inside each dictionary scan
 and `SignPhoto` crops to it. `scripts/cut_handshapes.py` cuts the letter and
