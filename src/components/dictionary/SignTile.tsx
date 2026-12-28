@@ -5,6 +5,7 @@ import { GSLSearchIndexItem } from '../../types/dictionary';
 import { isLongWord, sentenceCase } from '../../utils/text';
 import { SaveButton } from '../common/SaveButton';
 import { SignPhoto } from '../common/SignPhoto';
+import { SignLink } from './SignLink';
 
 export const Headword: React.FC<{ word: string }> = ({ word }) => (
   <span className="headword" data-long={isLongWord(word) || undefined}>
@@ -14,12 +15,12 @@ export const Headword: React.FC<{ word: string }> = ({ word }) => (
 
 export const SignTile: React.FC<{ sign: GSLSearchIndexItem }> = ({ sign }) => (
   <li className="tile card">
-    <Link className="tile-link" to={`/dictionary/${sign.slug}`}>
+    <SignLink className="tile-link" slug={sign.slug}>
       <SignPhoto sign={sign} alt="" />
       <span className="caption">
         <Headword word={sign.word} />
       </span>
-    </Link>
+    </SignLink>
     <SaveButton sign={sign} />
   </li>
 );
@@ -31,9 +32,9 @@ export const SignRow: React.FC<{ sign: GSLSearchIndexItem }> = ({ sign }) => (
       <SignPhoto sign={sign} alt="" />
       <div>
         <p className="topic">{sentenceCase(sign.category)}</p>
-        <Link className="tile-link" to={`/dictionary/${sign.slug}`}>
+        <SignLink className="tile-link" slug={sign.slug}>
           <Headword word={sign.word} />
-        </Link>
+        </SignLink>
         <p className="definition">{sign.definition}</p>
       </div>
     </div>

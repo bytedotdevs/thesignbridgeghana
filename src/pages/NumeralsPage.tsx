@@ -7,10 +7,11 @@ const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
 
 const GROUPS = [
-  { title: '0 to 10', numbers: range(0, 10) },
-  { title: '11 to 19', numbers: range(11, 19) },
-  { title: '20 to 29', numbers: range(20, 29) },
+  { id: 'to-10', title: '0 to 10', numbers: range(0, 10) },
+  { id: 'to-19', title: '11 to 19', numbers: range(11, 19) },
+  { id: 'to-29', title: '20 to 29', numbers: range(20, 29) },
   {
+    id: 'tens',
     title: 'Tens, hundred, thousand',
     numbers: ['30', '40', '50', '60', '70', '80', '90', '100', '1000'],
   },
@@ -25,16 +26,23 @@ const NumeralsPage: React.FC = () => {
         <p className="lede">
           Arrows show how the hand moves. A faded hand shows the other position in the movement.
         </p>
+        <nav className="topic-index" aria-label="Jump to" style={{ marginTop: 20 }}>
+          {GROUPS.map((group) => (
+            <a key={group.id} href={`#${group.id}`}>
+              {group.title}
+            </a>
+          ))}
+        </nav>
       </div>
       {GROUPS.map((group) => (
-        <section key={group.title} style={{ paddingBottom: 64 }}>
+        <section key={group.id} id={group.id} style={{ paddingBottom: 64 }}>
           <h2 style={{ marginBottom: 20 }}>{group.title}</h2>
-          <ul className="grid">
+          <ul className="hand-cards">
             {group.numbers.map((n) => {
               const [width, height] = handSize(n);
               const label = Number(n).toLocaleString('en-GH');
               return (
-                <li key={n} className="hand-tile card">
+                <li key={n} className="hand-card">
                   <div className="hand-box">
                     <img
                       src={handSrc(n)}
@@ -44,7 +52,7 @@ const NumeralsPage: React.FC = () => {
                       loading="lazy"
                     />
                   </div>
-                  <h3 className="big">{label}</h3>
+                  <h3 data-long={label.length > 2 || undefined}>{label}</h3>
                 </li>
               );
             })}

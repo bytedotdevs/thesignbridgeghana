@@ -6,18 +6,38 @@ import { AppHeader } from './components/common/AppHeader';
 import { AppFooter } from './components/common/AppFooter';
 import { ToastContainer } from './components/common/Toast';
 import { PWAInstallPrompt } from './components/common/PWAInstallPrompt';
+import { PagePlaceholder } from './components/common/LoadState';
 import { HomePage } from './pages/HomePage';
 import { usePageTitle } from './utils/usePageTitle';
 
-const DictionaryPage = lazy(() => import('./pages/DictionaryPage'));
-const SignPage = lazy(() => import('./pages/SignPage'));
-const CategoriesPage = lazy(() => import('./pages/CategoriesPage'));
-const AlphabetPage = lazy(() => import('./pages/AlphabetPage'));
-const NumeralsPage = lazy(() => import('./pages/NumeralsPage'));
-const SchoolsPage = lazy(() => import('./pages/SchoolsPage'));
-const TranslatorPage = lazy(() => import('./pages/TranslatorPage'));
-const FavoritesPage = lazy(() => import('./pages/FavoritesPage'));
-const AboutPage = lazy(() => import('./pages/AboutPage'));
+const PAGES = {
+  DictionaryPage: () => import('./pages/DictionaryPage'),
+  SignPage: () => import('./pages/SignPage'),
+  CategoriesPage: () => import('./pages/CategoriesPage'),
+  AlphabetPage: () => import('./pages/AlphabetPage'),
+  NumeralsPage: () => import('./pages/NumeralsPage'),
+  SchoolsPage: () => import('./pages/SchoolsPage'),
+  TranslatorPage: () => import('./pages/TranslatorPage'),
+  FavoritesPage: () => import('./pages/FavoritesPage'),
+  AboutPage: () => import('./pages/AboutPage'),
+};
+
+const DictionaryPage = lazy(PAGES.DictionaryPage);
+const SignPage = lazy(PAGES.SignPage);
+const CategoriesPage = lazy(PAGES.CategoriesPage);
+const AlphabetPage = lazy(PAGES.AlphabetPage);
+const NumeralsPage = lazy(PAGES.NumeralsPage);
+const SchoolsPage = lazy(PAGES.SchoolsPage);
+const TranslatorPage = lazy(PAGES.TranslatorPage);
+const FavoritesPage = lazy(PAGES.FavoritesPage);
+const AboutPage = lazy(PAGES.AboutPage);
+
+/**
+ * Fetches the other pages ahead, so opening one is instant. Waits until the
+ * photos on this page have had the connection to themselves.
+ */
+const loadPagesAhead = () =>
+  setTimeout(() => Object.values(PAGES).forEach((page) => page().catch(() => undefined)), 2500);
 
 const NotFoundPage: React.FC = () => {
   usePageTitle('Page not found');
@@ -38,6 +58,11 @@ const AppContent: React.FC = () => {
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 
+  useEffect(() => {
+    if (document.readyState === 'complete') loadPagesAhead();
+    else window.addEventListener('load', loadPagesAhead, { once: true });
+  }, []);
+
   // On a new page, start at the top and move keyboard and screen reader focus
   // there too. Going back leaves the scroll position to the browser.
   useEffect(() => {
@@ -56,7 +81,7 @@ const AppContent: React.FC = () => {
       </a>
       <AppHeader />
       <main id="main" ref={mainRef} tabIndex={-1}>
-        <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
+        <Suspense fallback={<PagePlaceholder />}>
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/dictionary" element={<DictionaryPage />} />

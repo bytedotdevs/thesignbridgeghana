@@ -103,16 +103,65 @@ interface SignProfile {
 }
 
 /** Served from this site (see vite.config.ts), so no video tool calls out. */
-const MEDIAPIPE_PATH = '/mediapipe/holistic/';
+const TRACKER_PATH = '/mediapipe/holistic-slim/';
+
+/** A tiny WebAssembly module that only compiles where SIMD is supported. */
+const SIMD_TEST = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15,
+  253, 98, 11,
+]);
+
+const neededFiles = async (): Promise<[string, number][]> => {
+  const res = await fetch(`${TRACKER_PATH}files.json`);
+  if (!res.ok) throw new Error('Hand tracker did not load');
+  const sizes = (await res.json()) as Record<string, number>;
+  const other = WebAssembly.validate(SIMD_TEST) ? '_solution_wasm_bin' : '_solution_simd_wasm_bin';
+  return Object.entries(sizes).filter(([name]) => !name.includes(other));
+};
+
+/** Size of the hand tracker download, in megabytes. */
+export const trackerMegabytes = async (): Promise<number> =>
+  Math.round((await neededFiles()).reduce((sum, [, size]) => sum + size, 0) / 1e6);
+
+type Progress = (fraction: number) => void;
+
+/** Tracker files held as local addresses, so nothing is downloaded twice. */
+let trackerFiles: Map<string, string> | null = null;
+
+async function downloadTracker(onProgress: Progress): Promise<Map<string, string>> {
+  if (trackerFiles) return trackerFiles;
+  const files = await neededFiles();
+  const total = files.reduce((sum, [, size]) => sum + size, 0);
+  let loaded = 0;
+  const entries = await Promise.all(
+    files.map(async ([name]): Promise<[string, string]> => {
+      const res = await fetch(TRACKER_PATH + name);
+      if (!res.ok || !res.body) throw new Error('Hand tracker did not load');
+      const reader = res.body.getReader();
+      const parts: BlobPart[] = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        loaded += value.length;
+        onProgress(Math.min(1, loaded / total));
+      }
+      const type = res.headers.get('Content-Type') ?? '';
+      return [name, URL.createObjectURL(new Blob(parts, { type }))];
+    })
+  );
+  trackerFiles = new Map(entries);
+  return trackerFiles;
+}
 
 let holisticScript: Promise<any> | null = null;
 
 /** The package is a classic script that sets a global, so load it as one. */
-function loadHolistic(): Promise<any> {
+function loadHolistic(src: string): Promise<any> {
   if (!holisticScript) {
     holisticScript = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = `${MEDIAPIPE_PATH}holistic.js`;
+      script.src = src;
       script.onload = () => {
         const Holistic = (window as any).Holistic;
         if (Holistic) resolve(Holistic);
@@ -267,11 +316,17 @@ class GestureRecognitionService {
    * Starts reading a playing video. Rejects if the hand tracker cannot load,
    * so the caller can say so. It must never fall back to made-up results.
    */
-  async startFromVideo(videoElement: HTMLVideoElement): Promise<void> {
+  async startFromVideo(
+    videoElement: HTMLVideoElement,
+    onProgress: Progress = () => undefined
+  ): Promise<void> {
     this.stopCamera();
     const run = ++this.runId;
-    const Holistic = await loadHolistic();
-    const holistic = new Holistic({ locateFile: (file: string) => `${MEDIAPIPE_PATH}${file}` });
+    const files = await downloadTracker(onProgress);
+    if (run !== this.runId) return;
+    const locate = (file: string) => files.get(file) ?? TRACKER_PATH + file;
+    const Holistic = await loadHolistic(locate('holistic.js'));
+    const holistic = new Holistic({ locateFile: locate });
     holistic.setOptions({
       modelComplexity: 0, // fastest inference
       smoothLandmarks: true,

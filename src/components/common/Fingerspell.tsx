@@ -20,6 +20,8 @@ interface FingerspellProps {
   /** Delay between letters, for the first time a word appears. */
   stagger?: number;
   showLetters?: boolean;
+  /** For hands far down a page. */
+  lazy?: boolean;
 }
 
 /** Spells a word with the hand photos from the dictionary's alphabet plate. */
@@ -28,6 +30,7 @@ export const Fingerspell: React.FC<FingerspellProps> = ({
   maxHeight = 280,
   stagger = 0,
   showLetters = true,
+  lazy = false,
 }) => {
   const chars = text
     .toUpperCase()
@@ -59,6 +62,7 @@ export const Fingerspell: React.FC<FingerspellProps> = ({
                 className="hand"
                 src={handSrc(c)}
                 alt=""
+                loading={lazy ? 'lazy' : undefined}
                 width={SIZES[c][0]}
                 height={SIZES[c][1]}
                 style={{ '--r': (SIZES[c][1] / TALLEST).toFixed(3) } as React.CSSProperties}
