@@ -50,6 +50,12 @@ headwords narrow to 75% width instead of shrinking or breaking.
 - A sign's photo grows from its card into its page (`SignLink.tsx`).
 - All of it is off for people who ask for reduced motion.
 
+## Desktop
+
+Pages stop at 1200px wide and use tight spacing. A photo card must fit on a laptop
+screen whole, so sign photos stay around 340 to 420px. The rules sit together at
+the end of `index.css`.
+
 ## Photos
 
 The signing figure on Translate is always on to start with, with the photo beside

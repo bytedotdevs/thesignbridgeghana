@@ -56,7 +56,7 @@ const AlphabetPage: React.FC = () => {
             autoComplete="off"
           />
           <div className="hero-stage">
-            <Fingerspell text={word.trim() || 'Ama Kofi'} stagger={word ? 0 : 70} maxHeight={300} />
+            <Fingerspell text={word.trim() || 'Ama Kofi'} stagger={word ? 0 : 70} maxHeight={220} />
           </div>
         </div>
       </section>
