@@ -109,8 +109,8 @@ const AboutPage: React.FC = () => {
               </span>
               <h3>The translator is a guess</h3>
               <p>
-                The signing figure approximates each sign. The camera compares your hand’s shape and
-                position with written descriptions, and it is often wrong.
+                The signing figure approximates each sign. The camera compares your hands with the
+                dictionary photos, which cannot show movement, so it is often wrong.
               </p>
             </li>
             <li className="raised">

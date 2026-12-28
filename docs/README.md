@@ -83,7 +83,7 @@ SignBridgeGhana bridges deaf and hearing communities through:
        │             SignBridgeGhana v2.0 Platform                    │
        │  ┌──────────────────────┐      ┌──────────────────────────┐  │
        │  │ Sign → Text AI       │      │ Text → 3D Avatar Signer  │  │
-       │  │ MediaPipe Holistic   │ ◄──► │ Three.js Procedural Rig  │  │
+       │  │ YOLO11 + MediaPipe   │ ◄──► │ Three.js Procedural Rig  │  │
        │  │ Audio TTS Narration  │      │ Speech Recognition Input │  │
        │  └──────────────────────┘      └──────────────────────────┘  │
        │  ┌────────────────────────────────────────────────────────┐  │
@@ -98,7 +98,7 @@ SignBridgeGhana bridges deaf and hearing communities through:
 
 Version 2.0 transforms SignBridgeGhana from a static digital dictionary into an **active, bidirectional communication studio**:
 
-- 🎥 **Real-Time Camera Sign-to-Text AI**: MediaPipe Holistic spatial tracking with 21 hand landmarks, 33 body pose points, and 468 face mesh keypoints. Matches gestures against the GSL dictionary corpus with live confidence scores.
+- 🎥 **Real-Time Camera Sign-to-Text AI**: YOLO11 finds the signer and MediaPipe finds their hands, which are compared with the dictionary photos. It offers the closest sign and three others, and is often wrong.
 - 🗣️ **Text-to-Speech (TTS) Narration**: Hearing partners can listen to the detected signs spoken aloud in real-time using the Web Speech Synthesis API.
 - 🧍 **3D Avatar GSL Signing Engine**: Three.js procedural skeletal avatar with humanoid joint IK rotations, smooth Euler/quaternion interpolation, speed control (0.5x to 2.0x), and looping.
 - 🎙️ **Speech-to-Sign Input**: Hearing users can speak directly into their microphone (Web Speech Recognition) to translate spoken English into GSL sign sequences.
@@ -130,14 +130,10 @@ The Translation Studio (`/translate`) consists of three production subsystems:
 
 ### 1. Sign → Text & Audio (Camera AI)
 - **Component**: [`src/components/translator/SignToTextView.tsx`](src/components/translator/SignToTextView.tsx)
-- **Service**: [`src/services/gestureRecognitionService.ts`](src/services/gestureRecognitionService.ts)
+- **Service**: `src/services/signDetector.ts`, `signMatcher.ts`, `personFinder.worker.ts`
 - **Computer Vision Pipeline**:
   - Connects to front/rear camera streams via `navigator.mediaDevices.getUserMedia`.
-  - Uses `@mediapipe/holistic` to extract 21 3D hand keypoints per hand, 33 body pose landmarks, and facial orientation.
-  - Normalizes coordinate spaces relative to wrist and shoulder references.
-  - Feature vector extraction computes finger extensions, knuckle curl angles, and spatial positions.
-  - Nearest-neighbor matcher checks feature vectors against the 1,514 GSL sign index with confidence thresholds.
-  - Temporal phoneme buffer prevents flickering and confirms repeated sign frames before publishing word events.
+  - See "Sign → Text & Audio" in the main `README.md`.
   - Integrated **Web Speech API SpeechSynthesis** speaks detected words aloud for hearing conversation partners.
 
 ### 2. Text/Voice → Sign (2D Skeletal Avatar Engine)
@@ -211,7 +207,7 @@ SignBridgeGhana adopts a **Liquid Chrome & Frosted Glassmorphism** visual langua
 | **Bundler & Tooling** | [Vite 6.1](https://vitejs.dev/) • [vite-plugin-pwa 0.21](https://vite-pwa-org.netlify.app/) |
 | **Routing** | [React Router v7](https://reactrouter.com/) |
 | **3D Rendering** | [Three.js 0.177](https://threejs.org/) |
-| **Computer Vision** | [@mediapipe/holistic](https://developers.google.com/mediapipe) • [@mediapipe/camera_utils](https://developers.google.com/mediapipe) • [react-webcam](https://github.com/mozmorris/react-webcam) |
+| **Computer Vision** | [YOLO11](https://github.com/ultralytics/ultralytics) • [@mediapipe/tasks-vision](https://github.com/google-ai-edge/mediapipe) • [react-webcam](https://github.com/mozmorris/react-webcam) |
 | **Speech APIs** | Web Speech API (`SpeechRecognition` & `SpeechSynthesis`) |
 | **Search Engine** | [MiniSearch 7.1](https://github.com/lucaong/minisearch) |
 | **Animation & Icons** | [Framer Motion 12.12](https://www.framer.com/motion/) • [Lucide React 0.475](https://lucide.dev/) |
@@ -268,7 +264,7 @@ thesignbridge/
     │                          # Alphabet, Numerals, Schools, Favorites, Translator, About
     ├── services/
     │   ├── avatarSigningService.ts      # Three.js 3D avatar rig & pose interpolator
-    │   ├── gestureRecognitionService.ts # MediaPipe Holistic & GSL feature matcher
+    │   ├── signDetector.ts # Finds signer and hands, matches photos
     │   ├── searchService.ts             # MiniSearch client indexing
     │   ├── dictionaryService.ts         # Data loader & vocabulary cache
     │   └── storageService.ts            # LocalStorage favorites & study notes

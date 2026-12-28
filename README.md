@@ -50,7 +50,7 @@ All detailed documentation, architectural blueprints, design tokens, and project
 SignBridgeGhana bridges deaf and hearing communities through:
 1. **Authoritative Preservation**: Digital preservation of all 1,514 official GSL signs with 300 DPI illustration crops and movement breakdowns.
 2. **Two-Way Real-Time Translation**:
-   - **Sign ➔ Text & Audio (Deaf to Hearing)**: Watches gestures via camera, classifies them against the GSL index with MediaPipe Holistic, outputs live text, and reads aloud via Web Speech Synthesis (TTS).
+   - **Sign ➔ Text & Audio (Deaf to Hearing)**: Watches gestures via camera, finds the signer with YOLO11 and their hands with MediaPipe, compares them with the dictionary photos, outputs live text, and reads aloud via Web Speech Synthesis (TTS).
    - **Text/Voice ➔ Sign (Hearing to Deaf)**: Types or dictates English speech, animates a 2D Canvas skeletal avatar with complete 5-finger articulation, facial expressions, and directional arrows, synchronizing official dictionary cards.
 3. **Zero-Latency Offline Access**: Full PWA precaching ensuring the dictionary works seamlessly without internet across schools and clinics in Ghana.
 
@@ -73,7 +73,7 @@ SignBridgeGhana bridges deaf and hearing communities through:
        │             SignBridgeGhana v2.0 Platform                    │
        │  ┌──────────────────────┐      ┌──────────────────────────┐  │
        │  │ Sign → Text AI       │      │ Text → 2D Signing Figure │  │
-       │  │ MediaPipe Holistic   │ ◄──► │ Canvas 2D Drawn Figure   │  │
+       │  │ YOLO11 + MediaPipe   │ ◄──► │ Canvas 2D Drawn Figure   │  │
        │  │ Audio TTS Narration  │      │ Speech Recognition Input │  │
        │  └──────────────────────┘      └──────────────────────────┘  │
        │  ┌────────────────────────────────────────────────────────┐  │
@@ -106,9 +106,12 @@ SignBridgeGhana bridges deaf and hearing communities through:
 The Translation Studio (`/translate`) consists of three production subsystems:
 
 1. **Sign → Text & Audio (Camera AI)**:
-   - Uses `@mediapipe/holistic` to track 21 hand landmarks, 33 body pose landmarks, and 468 face mesh points.
-   - Computes normalized hand shape vectors and matches against GSL sign signatures with confidence thresholds.
-   - Temporal confirmation buffer prevents false positives and jitter.
+   - YOLO11n finds the signer in a worker (`personFinder.worker.ts`) so the picture can be cropped to them.
+   - MediaPipe hand and face models find the 21 points of each hand and where the face is.
+   - `signMatcher.ts` compares hand shape, the distance between the hands and their place beside the face with the poses read from 1,491 of the 1,514 dictionary photos (`hand-poses.json`).
+   - Photos hold no movement, so signs that differ only in movement cannot be told apart. The page offers the closest sign and three others.
+   - `python scripts/export_yolo.py` rebuilds the YOLO11 model file. Everything runs on the device. `@mediapipe/tasks-vision` is pinned to 0.10.21 because newer versions send usage logs to Google.
+   - `node scripts/sign_photos.mjs read` rebuilds `hand-poses.json` after photos change. `python scripts/make_test_frames.py <folder>` (OpenCV) and then `node scripts/sign_photos.mjs check <folder>` measure how often it finds the right sign.
    - Speaks detected words aloud using **Web Speech API SpeechSynthesis**.
 2. **Text/Voice → Sign (2D Skeletal Avatar Engine)**:
    - High-fidelity 2D Canvas skeletal avatar with forward-kinematics arm articulation and face-level sign reach (e.g., forehead, chin, mouth).
@@ -229,3 +232,5 @@ Please read [`docs/COLLAB.md`](docs/COLLAB.md) before submitting code, animation
 ## 📄 License
 
 This project is open-source software licensed under the [MIT License](LICENSE).
+
+The camera uses the [YOLO11n](https://github.com/ultralytics/ultralytics) model from Ultralytics (`public/detector/yolo11n.onnx`), which is licensed under [AGPL-3.0](https://ultralytics.com/license), not MIT. It is exported at 416 × 416 with its weights stored in half precision. The camera also uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) models (Apache 2.0) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).

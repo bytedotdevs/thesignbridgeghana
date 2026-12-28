@@ -1,81 +1,55 @@
 import { readFile } from 'fs/promises';
 import path from 'path';
+import { gzipSync } from 'zlib';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-const TRACKER_BASE = 'mediapipe/holistic-slim/';
-const TRACKER_SOURCE = path.resolve(__dirname, 'node_modules/@mediapipe/holistic');
-const PACK = 'holistic_solution_packed_assets.data';
-const PACK_LOADER = 'holistic_solution_packed_assets_loader.js';
+const DETECTOR_BASE = 'detector/';
+const modules = (file: string) => path.resolve(__dirname, 'node_modules', file);
+const VISION = '@mediapipe/tasks-vision/wasm/';
+const ORT = 'onnxruntime-web/dist/';
 
-/** Only what the hand tracker loads at modelComplexity 0. */
-const TRACKER_FILES = [
-  'holistic.js',
-  'holistic.binarypb',
-  'holistic_solution_simd_wasm_bin.js',
-  'holistic_solution_simd_wasm_bin.wasm',
-  'holistic_solution_wasm_bin.js',
-  'holistic_solution_wasm_bin.wasm',
-  'pose_landmark_lite.tflite',
+/** Engines the camera page loads. The models themselves are in public/detector/. */
+const ENGINES = [
+  modules(`${VISION}vision_wasm_internal.js`),
+  modules(`${VISION}vision_wasm_internal.wasm`),
+  modules(`${ORT}ort-wasm-simd-threaded.mjs`),
+  modules(`${ORT}ort-wasm-simd-threaded.wasm`),
 ];
+const MODELS = ['hand_landmarker.task', 'face_detector.tflite', 'yolo11n.onnx'].map((file) =>
+  path.resolve(__dirname, 'public', DETECTOR_BASE, file)
+);
 
-/**
- * Models in the pack that this app never runs: Holistic finds hands from the
- * body pose, not the palm detectors, and refineFaceLandmarks is off.
- */
-const UNUSED_MODELS = /palm_detection_(full|lite)|face_landmark_with_attention/;
-
-/** Rebuilds the model pack without the unused models (16.9 MB to 10.1 MB). */
-async function slimPack(): Promise<[string, Buffer][]> {
-  const pack = await readFile(path.join(TRACKER_SOURCE, PACK));
-  const loader = await readFile(path.join(TRACKER_SOURCE, PACK_LOADER), 'utf8');
-  const list = loader.match(/"files": (\[.*?\])/);
-  if (!list) throw new Error('The hand tracker loader has changed. Check slimPack().');
-
-  let end = 0;
-  const parts: Buffer[] = [];
-  const files = (JSON.parse(list[1]) as { filename: string; start: number; end: number }[])
-    .filter((file) => !UNUSED_MODELS.test(file.filename))
-    .map((file) => {
-      const part = pack.subarray(file.start, file.end);
-      parts.push(part);
-      const start = end;
-      end += part.length;
-      return { ...file, start, end };
-    });
-  const slimLoader = loader
-    .replace(list[1], JSON.stringify(files))
-    .replace(/"remote_package_size": \d+/, `"remote_package_size": ${end}`);
-  return [
-    [PACK, Buffer.concat(parts)],
-    [PACK_LOADER, Buffer.from(slimLoader)],
-  ];
-}
-
-async function trackerFiles(): Promise<Map<string, Buffer>> {
-  const files = new Map<string, Buffer>(await slimPack());
-  for (const file of TRACKER_FILES) {
-    files.set(file, await readFile(path.join(TRACKER_SOURCE, file)));
+async function detectorFiles(): Promise<Map<string, Buffer>> {
+  const files = new Map<string, Buffer>();
+  for (const file of ENGINES) files.set(path.basename(file), await readFile(file));
+  // Lets the app show the download size and how far along it is. Hosts compress
+  // .wasm files on the way, so the size over the network is much smaller.
+  const sizes: Record<string, { size: number; transfer: number }> = {};
+  for (const file of [...ENGINES, ...MODELS]) {
+    if (/\.m?js$/.test(file)) continue;
+    const data = await readFile(file);
+    const transfer = file.endsWith('.wasm') ? gzipSync(data).length : data.length;
+    sizes[path.basename(file)] = { size: data.length, transfer };
   }
-  // Lets the app show the download size and how far along it is.
-  const sizes = Object.fromEntries([...files].map(([name, data]) => [name, data.length]));
   files.set('files.json', Buffer.from(JSON.stringify(sizes)));
   return files;
 }
 
-/** Serves the hand tracker from this site instead of a third-party CDN. */
-function selfHostMediaPipe(): Plugin {
+/** Serves the camera's engines from this site instead of a third-party CDN. */
+function selfHostDetector(): Plugin {
   const types: Record<string, string> = {
     '.js': 'text/javascript',
+    '.mjs': 'text/javascript',
     '.json': 'application/json',
     '.wasm': 'application/wasm',
   };
   return {
-    name: 'self-host-mediapipe',
+    name: 'self-host-detector',
     configureServer(server) {
-      const files = trackerFiles();
-      server.middlewares.use(`/${TRACKER_BASE}`, async (req, res, next) => {
+      const files = detectorFiles();
+      server.middlewares.use(`/${DETECTOR_BASE}`, async (req, res, next) => {
         const name = (req.url ?? '').split('?')[0].slice(1);
         const data = (await files).get(name);
         if (!data) return next();
@@ -84,8 +58,8 @@ function selfHostMediaPipe(): Plugin {
       });
     },
     async generateBundle() {
-      for (const [name, source] of await trackerFiles()) {
-        this.emitFile({ type: 'asset', fileName: TRACKER_BASE + name, source });
+      for (const [name, source] of await detectorFiles()) {
+        this.emitFile({ type: 'asset', fileName: DETECTOR_BASE + name, source });
       }
     },
   };
@@ -94,7 +68,7 @@ function selfHostMediaPipe(): Plugin {
 export default defineConfig({
   plugins: [
     react(),
-    selfHostMediaPipe(),
+    selfHostDetector(),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
@@ -213,9 +187,9 @@ export default defineConfig({
           },
           {
             urlPattern: ({ url, sameOrigin }) =>
-              sameOrigin && url.pathname.startsWith('/mediapipe/'),
+              sameOrigin && url.pathname.startsWith('/detector/'),
             handler: 'CacheFirst',
-            options: { cacheName: 'hand-tracker', cacheableResponse: { statuses: [200] } },
+            options: { cacheName: 'sign-detector', cacheableResponse: { statuses: [200] } },
           },
         ],
       },
@@ -231,6 +205,7 @@ export default defineConfig({
     port: 3000,
     open: false,
   },
+  worker: { format: 'es' },
   build: {
     target: 'es2020',
   },

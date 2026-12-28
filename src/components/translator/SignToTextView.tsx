@@ -1,30 +1,23 @@
 /**
  * Camera in, words out.
  *
- * Shows the live camera with the tracked hand drawn over it, and offers the
- * closest dictionary signs as guesses the person can accept, swap or undo.
+ * Shows the live camera with the signer and their hands marked, and offers the
+ * dictionary photos closest to their hands as guesses they can accept or swap.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Camera, CameraOff, Copy, Delete, Settings2, SwitchCamera, Volume2 } from 'lucide-react';
 import { useDictionary } from '../../context/DictionaryContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { SignPhoto } from '../common/SignPhoto';
-import {
-  gestureRecognitionService,
-  trackerMegabytes,
-  AlternativeMatch,
-  DetectionBox,
-  DetectingState,
-  GestureFrame,
-  LandmarkPoint,
-  VideoFilter,
-} from '../../services/gestureRecognitionService';
+import { SignDetector, detectorMegabytes, type DetectorFrame } from '../../services/signDetector';
+import type { Point } from '../../services/signMatcher';
 import { GSLSearchIndexItem } from '../../types/dictionary';
 
 type Status = 'off' | 'starting' | 'loading' | 'on';
 type Facing = 'user' | 'environment';
+type VideoFilter = 'normal' | 'edges' | 'grayscale' | 'high-contrast';
 
 interface Overlay {
   filter: VideoFilter;
@@ -65,17 +58,18 @@ export const SignToTextView: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const frameRef = useRef<GestureFrame | null>(null);
+  const frameRef = useRef<DetectorFrame | null>(null);
   const attemptRef = useRef(0);
+  const detectorRef = useRef<SignDetector | null>(null);
 
   const [status, setStatus] = useState<Status>('off');
   const [progress, setProgress] = useState(0);
   const [megabytes, setMegabytes] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [facing, setFacing] = useState<Facing>('user');
-  const [detecting, setDetecting] = useState<DetectingState>('idle');
+  const [handsInView, setHandsInView] = useState(false);
   const [guess, setGuess] = useState<GSLSearchIndexItem | null>(null);
-  const [alternatives, setAlternatives] = useState<AlternativeMatch[]>([]);
+  const [alternatives, setAlternatives] = useState<GSLSearchIndexItem[]>([]);
   const [words, setWords] = useState<string[]>([]);
   const [aloud, setAloud] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -83,7 +77,7 @@ export const SignToTextView: React.FC = () => {
   const [overlay, setOverlay] = useState<Overlay>({
     filter: 'normal',
     outline: true,
-    boxes: false,
+    boxes: true,
     mirror: true,
   });
 
@@ -93,57 +87,54 @@ export const SignToTextView: React.FC = () => {
   const aloudRef = useRef(aloud);
   aloudRef.current = aloud;
 
-  useEffect(() => {
-    if (searchIndex.length > 0) gestureRecognitionService.initialize(searchIndex);
-  }, [searchIndex]);
-
-  useEffect(() => gestureRecognitionService.setConfidenceThreshold(threshold), [threshold]);
+  const bySlug = useMemo(() => new Map(searchIndex.map((s) => [s.slug, s])), [searchIndex]);
+  const bySlugRef = useRef(bySlug);
+  bySlugRef.current = bySlug;
 
   const stop = useCallback(() => {
     attemptRef.current += 1;
-    gestureRecognitionService.stopCamera();
+    detectorRef.current?.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     frameRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
     setStatus('off');
-    setDetecting('idle');
+    setHandsInView(false);
     setGuess(null);
     setAlternatives([]);
   }, []);
 
-  useEffect(() => stop, [stop]);
-
   useEffect(() => {
-    trackerMegabytes().then(setMegabytes).catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
-    const offResult = gestureRecognitionService.onRecognition((result) => {
-      if (!result.matchedSign) return;
-      setGuess(result.matchedSign);
-      setAlternatives(result.alternatives ?? []);
-      if (result.isNewWord) {
-        setWords((prev) => [...prev, result.word]);
-        if (aloudRef.current) speak(result.word);
-      }
-    });
-    const offFrame = gestureRecognitionService.onFrame((frame) => {
-      frameRef.current = frame;
-    });
-    const offState = gestureRecognitionService.onDetectingState((state) => {
-      setDetecting(state);
-      if (state === 'error') {
+    const detector = new SignDetector({
+      frame: (frame) => {
+        frameRef.current = frame;
+      },
+      hands: setHandsInView,
+      guess: ({ slug, others }) => {
+        const sign = bySlugRef.current.get(slug);
+        if (!sign) return;
+        setGuess(sign);
+        setAlternatives(others.flatMap((other) => bySlugRef.current.get(other) ?? []));
+        setWords((prev) => [...prev, sign.word]);
+        if (aloudRef.current) speak(sign.word);
+      },
+      error: (err) => {
+        console.error('Sign detection stopped:', err);
         stop();
-        setError('Hand tracking stopped. Start the camera again.');
-      }
+        setError('Sign detection stopped. Start the camera again.');
+      },
     });
-    return () => {
-      offResult();
-      offFrame();
-      offState();
-    };
+    detectorRef.current = detector;
+    return stop;
   }, [stop]);
+
+  useEffect(() => {
+    if (detectorRef.current) detectorRef.current.threshold = threshold;
+  }, [threshold]);
+
+  useEffect(() => {
+    detectorMegabytes().then(setMegabytes).catch(() => undefined);
+  }, []);
 
   const start = async (camera: Facing) => {
     stop();
@@ -178,17 +169,15 @@ export const SignToTextView: React.FC = () => {
     setProgress(0);
 
     try {
-      await gestureRecognitionService.startFromVideo(video, (fraction) =>
+      await detectorRef.current?.start(video, (fraction) =>
         setProgress(Math.floor(fraction * 100))
       );
       if (!stale()) setStatus('on');
     } catch (err) {
       if (stale()) return;
-      console.error('Hand tracking did not start:', err);
+      console.error('Sign detection did not start:', err);
       stop();
-      setError(
-        'The hand tracker did not load. Check your connection and try again.'
-      );
+      setError('The sign detector did not load. Check your connection and try again.');
     }
   };
 
@@ -218,9 +207,12 @@ export const SignToTextView: React.FC = () => {
     return () => cancelAnimationFrame(raf);
   }, [live]);
 
-  const useAlternative = (alt: AlternativeMatch) => {
-    setWords((prev) => [...prev.slice(0, -1), alt.word]);
-    if (alt.matchedSign) setGuess(alt.matchedSign);
+  /** Swaps the last word for one of the other close signs. */
+  const swapGuess = (sign: GSLSearchIndexItem) => {
+    if (!guess) return;
+    setWords((prev) => [...prev.slice(0, -1), sign.word]);
+    setAlternatives((prev) => prev.map((alt) => (alt.slug === sign.slug ? guess : alt)));
+    setGuess(sign);
   };
 
   const sentence = words.join(' ').toLowerCase();
@@ -237,8 +229,8 @@ export const SignToTextView: React.FC = () => {
   return (
     <>
       <p className="note prose">
-        This is an early experiment and it often guesses wrong. Compare each guess with the photo,
-        and do not rely on it for anything important.
+        This compares your hands with the dictionary photos. A photo cannot show movement, so it
+        often guesses wrong. Check each guess, and do not rely on it for anything important.
       </p>
 
       <div className="card">
@@ -260,7 +252,7 @@ export const SignToTextView: React.FC = () => {
                 <p className="lede">
                   Sit in good light with your hands and face in view. Video never leaves this
                   device.
-                  {megabytes && ` The first time, this downloads a ${megabytes} MB hand tracker.`}
+                  {megabytes && ` The first time, this downloads a ${megabytes} MB sign detector.`}
                 </p>
               )}
               <button
@@ -280,11 +272,11 @@ export const SignToTextView: React.FC = () => {
             <p role="status">
               {status === 'loading'
                 ? progress < 100
-                  ? `Downloading the hand tracker, ${progress}%`
-                  : 'Starting the hand tracker'
-                : detecting === 'idle'
-                  ? 'Show one sign and hold it'
-                  : 'Reading your hands'}
+                  ? `Downloading the sign detector, ${progress}%`
+                  : 'Starting the sign detector'
+                : handsInView
+                  ? 'Comparing your hands with the photos'
+                  : 'Show one sign and hold it'}
             </p>
             <div className="row push">
               <button
@@ -364,18 +356,26 @@ export const SignToTextView: React.FC = () => {
               <Link className="link" to={`/dictionary/${guess.slug}`} target="_blank">
                 Open in dictionary<span className="sr-only"> (new tab)</span>
               </Link>
-              {alternatives.map((alt) => (
-                <button
-                  key={alt.word}
-                  type="button"
-                  className="link"
-                  onClick={() => useAlternative(alt)}
-                >
-                  No, {alt.word.toLowerCase()}
-                </button>
-              ))}
             </div>
           </div>
+          {alternatives.length > 0 && (
+            <div className="guess-others">
+              <p>Or was it one of these?</p>
+              <div>
+                {alternatives.map((alt) => (
+                  <button
+                    key={alt.slug}
+                    type="button"
+                    className="card"
+                    onClick={() => swapGuess(alt)}
+                  >
+                    <SignPhoto sign={alt} alt="" eager />
+                    <span>{alt.word}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -439,7 +439,7 @@ const HAND_LINES = [
 function drawFrame(
   ctx: CanvasRenderingContext2D,
   video: HTMLVideoElement,
-  frame: GestureFrame | null,
+  frame: DetectorFrame | null,
   overlay: Overlay
 ): void {
   const { canvas } = ctx;
@@ -459,17 +459,30 @@ function drawFrame(
   ctx.drawImage(video, 0, 0, w, h);
   ctx.filter = 'none';
   if (frame && overlay.outline) {
-    drawHand(ctx, frame.leftHand, w, h);
-    drawHand(ctx, frame.rightHand, w, h);
+    frame.hands.forEach((hand) => drawHand(ctx, hand, w, h));
   }
   ctx.restore();
 
   if (frame && overlay.boxes) {
-    frame.boxes.forEach((box) => drawBox(ctx, box, w, h, overlay.mirror));
+    if (frame.person) {
+      const { score, ...corners } = frame.person;
+      drawBox(ctx, corners, `Person ${Math.round(score * 100)}%`, '#fff', w, h, overlay.mirror);
+    }
+    frame.hands.forEach((hand) => {
+      const xs = hand.map((p) => p.x);
+      const ys = hand.map((p) => p.y);
+      const corners = {
+        x1: Math.min(...xs) - 0.02,
+        y1: Math.min(...ys) - 0.02,
+        x2: Math.max(...xs) + 0.02,
+        y2: Math.max(...ys) + 0.02,
+      };
+      drawBox(ctx, corners, 'Hand', '#88fd66', w, h, overlay.mirror);
+    });
   }
 }
 
-function drawHand(ctx: CanvasRenderingContext2D, hand: LandmarkPoint[], w: number, h: number): void {
+function drawHand(ctx: CanvasRenderingContext2D, hand: Point[], w: number, h: number): void {
   if (hand.length < 21) return;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -490,21 +503,23 @@ function drawHand(ctx: CanvasRenderingContext2D, hand: LandmarkPoint[], w: numbe
 
 function drawBox(
   ctx: CanvasRenderingContext2D,
-  box: DetectionBox,
+  box: { x1: number; y1: number; x2: number; y2: number },
+  label: string,
+  color: string,
   w: number,
   h: number,
   mirror: boolean
 ): void {
   const x = (mirror ? 1 - box.x2 : box.x1) * w;
   const y = box.y1 * h;
-  ctx.strokeStyle = box.color;
+  ctx.strokeStyle = color;
   ctx.lineWidth = Math.max(2, w / 400);
   ctx.strokeRect(x, y, (box.x2 - box.x1) * w, (box.y2 - box.y1) * h);
   const size = Math.max(14, w / 60);
   ctx.font = `600 ${size}px sans-serif`;
-  const width = ctx.measureText(box.className).width + size;
-  ctx.fillStyle = box.color;
+  const width = ctx.measureText(label).width + size;
+  ctx.fillStyle = color;
   ctx.fillRect(x, Math.max(0, y - size * 1.5), width, size * 1.5);
   ctx.fillStyle = '#000';
-  ctx.fillText(box.className, x + size / 2, Math.max(size * 1.1, y - size * 0.4));
+  ctx.fillText(label, x + size / 2, Math.max(size * 1.1, y - size * 0.4));
 }

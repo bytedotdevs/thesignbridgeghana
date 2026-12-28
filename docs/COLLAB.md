@@ -121,14 +121,11 @@ All services are located under [`src/services/`](file:///c:/Users/Theo-Kyei/Desk
    - GSL pose library keyed to 12+ categories (greeting, family, education, food, colors, emotions, time, verbs, places, health, nature, numbers, religion).
    - `MovementArrow` support with straight, arc, and circular arrow paths indicating hand movement direction as shown in the dictionary.
 
-2. [`gestureRecognitionService.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/gestureRecognitionService.ts):
-   - **Role**: Real-time sign classification from video streams.
-   - Integrates `@mediapipe/holistic` capturing 21 hand landmarks, 33 body pose points, and 468 face mesh points.
-   - `extractHandFeatures()`: Extracts spread, height, per-finger extension (MCP/PIP/DIP check), closeness, finger count, palm facing.
-   - `matchSignFromFeatures()`: Scores GSL index candidates using category + definition keyword mapping against detected gesture type.
-   - 8 gesture types: `open-hand`, `fist`, `point`, `two-fingers`, `three-fingers`, `thumbs`, `curved`, `generic` — each mapped to GSL categories.
-   - Simulation fallback mode: Emits real dictionary matches from the GSL index when MediaPipe is unavailable.
-   - `onRecognition()` / `onFrame()` pub-sub API for decoupled component updates.
+2. `signDetector.ts`, `signMatcher.ts` and `personFinder.worker.ts`:
+   - YOLO11n finds the signer in a worker (`personFinder.worker.ts`) so the picture can be cropped to them.
+   - MediaPipe hand and face models find the 21 points of each hand and where the face is.
+   - `signMatcher.ts` compares hand shape, the distance between the hands and their place beside the face with the poses read from 1,491 of the 1,514 dictionary photos (`hand-poses.json`).
+   - Photos hold no movement, so signs that differ only in movement cannot be told apart. The page offers the closest sign and three others.
 
 3. [`searchService.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/searchService.ts):
    - **Role**: High-speed, client-side full-text search.
@@ -190,7 +187,7 @@ All services are located under [`src/services/`](file:///c:/Users/Theo-Kyei/Desk
          ▼                                             ▼                                             ▼
 ┌─────────────────────────────────┐   ┌─────────────────────────────────┐   ┌─────────────────────────────────┐
 │     Client Search Engine        │   │    Vision & Gesture Pipeline    │   │      3D Avatar Engine           │
-│  • MiniSearch in-memory index   │   │  • MediaPipe Holistic           │   │  • Three.js Procedural Rig      │
+│  • MiniSearch in-memory index   │   │  • YOLO11 + MediaPipe hands     │   │  • Three.js Procedural Rig      │
 │  • Fuzzy typo tolerance         │   │  • Hand/Pose feature vectors    │   │  • Slerp/Euler Interpolation    │
 │  • Instant prefix completion    │   │  • Temporal smoothing buffer    │   │  • SpeechRecognition & TTS      │
 │  • Zero server round-trips      │   │  • Web Speech Synthesis TTS     │   │  • Sign Card Synchronization    │
@@ -225,19 +222,8 @@ All services are located under [`src/services/`](file:///c:/Users/Theo-Kyei/Desk
 
 ### System 3: Real-Time Computer Vision & Gesture Recognition
 
-- **Location**: [`src/services/gestureRecognitionService.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/gestureRecognitionService.ts) and [`SignToTextView.tsx`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/components/translator/SignToTextView.tsx).
-- **Core Engine**: `@mediapipe/holistic` v0.5.
-- **Landmarks Tracked**:
-  - 21 landmarks per hand (x, y, z coordinates).
-  - 33 body pose landmarks (shoulders, elbows, wrists, nose, eyes).
-  - 468 face mesh points.
-- **Pipeline Stages**:
-  1. **Video Capture**: 30fps webcam stream with facing-mode switching (front/rear).
-  2. **Landmark Extraction**: Video frames processed by MediaPipe Holistic worker.
-  3. **Feature Vector Normalization**: Coordinates are normalized relative to wrist anchor and palm scale to make gesture detection scale- and position-invariant.
-  4. **Classification**: Vector distance check against gesture signatures representing GSL signs.
-  5. **Temporal Confirmation**: Signs must be held for 3 consecutive frames to prevent momentary glitches from registering.
-  6. **Narration**: When a new sign is confirmed, Web Speech Synthesis speaks the English word aloud for hearing companions.
+- **Location**: `src/services/signDetector.ts`, `signMatcher.ts`, `personFinder.worker.ts` and `src/components/translator/SignToTextView.tsx`.
+- **How it works**: see "Sign → Text & Audio" in the main `README.md`.
 
 ---
 
@@ -429,7 +415,7 @@ thesignbridge/
     │
     ├── services/                           # Pure business logic & API services
     │   ├── avatarSigningService.ts         # Three.js rig, pose interpolator, TTS
-    │   ├── gestureRecognitionService.ts    # MediaPipe Holistic & feature matcher
+    │   ├── signDetector.ts                 # Camera: finds signer and hands, matches photos
     │   ├── searchService.ts                # MiniSearch full-text indexing
     │   ├── dictionaryService.ts            # Partitioned JSON loader
     │   └── storageService.ts               # LocalStorage serializer & export/import
