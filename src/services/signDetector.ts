@@ -165,7 +165,7 @@ class PersonFinder {
     this.worker.postMessage({
       load: {
         wasm: files.get('ort-wasm-simd-threaded.wasm'),
-        model: files.get('yolox_nano.onnx'),
+        model: files.get('yolo11n.onnx'),
         loader: new URL(`${FILES}ort-wasm-simd-threaded.mjs`, location.href).href,
       },
     });

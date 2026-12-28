@@ -122,7 +122,7 @@ All services are located under [`src/services/`](file:///c:/Users/Theo-Kyei/Desk
    - `MovementArrow` support with straight, arc, and circular arrow paths indicating hand movement direction as shown in the dictionary.
 
 2. `signDetector.ts`, `signMatcher.ts` and `personFinder.worker.ts`:
-   - YOLOX-Nano finds the signer in a worker (`personFinder.worker.ts`) so the picture can be cropped to them.
+   - YOLO11n finds the signer in a worker (`personFinder.worker.ts`) so the picture can be cropped to them.
    - MediaPipe hand and face models find the 21 points of each hand and where the face is.
    - `signMatcher.ts` compares hand shape, the distance between the hands and their place beside the face with the poses read from 1,491 of the 1,514 dictionary photos (`hand-poses.json`).
    - Photos hold no movement, so signs that differ only in movement cannot be told apart. The page offers the closest sign and three others.
@@ -187,7 +187,7 @@ All services are located under [`src/services/`](file:///c:/Users/Theo-Kyei/Desk
          ▼                                             ▼                                             ▼
 ┌─────────────────────────────────┐   ┌─────────────────────────────────┐   ┌─────────────────────────────────┐
 │     Client Search Engine        │   │    Vision & Gesture Pipeline    │   │      3D Avatar Engine           │
-│  • MiniSearch in-memory index   │   │  • YOLOX + MediaPipe hands      │   │  • Three.js Procedural Rig      │
+│  • MiniSearch in-memory index   │   │  • YOLO11 + MediaPipe hands     │   │  • Three.js Procedural Rig      │
 │  • Fuzzy typo tolerance         │   │  • Hand/Pose feature vectors    │   │  • Slerp/Euler Interpolation    │
 │  • Instant prefix completion    │   │  • Temporal smoothing buffer    │   │  • SpeechRecognition & TTS      │
 │  • Zero server round-trips      │   │  • Web Speech Synthesis TTS     │   │  • Sign Card Synchronization    │

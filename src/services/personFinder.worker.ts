@@ -1,7 +1,6 @@
 /**
- * Finds people in a picture with YOLOX-Nano, away from the page so it never
- * makes the camera stutter. YOLOX is the YOLO model with a licence (Apache 2.0)
- * that fits this MIT project.
+ * Finds people in a picture with YOLO11n from Ultralytics, away from the page so
+ * it never makes the camera stutter. The model's licence is AGPL-3.0.
  */
 
 import * as ort from 'onnxruntime-web/wasm';
@@ -17,8 +16,6 @@ export interface PersonBox {
 
 const SIZE = 416;
 const MIN_SCORE = 0.4;
-/** Each output row is centre, size, "is an object", then 80 classes. Person is the first. */
-const ROW = 85;
 
 let session: Promise<ort.InferenceSession> | null = null;
 const canvas = new OffscreenCanvas(SIZE, SIZE);
@@ -37,40 +34,40 @@ async function findPeople(yolo: ort.InferenceSession, picture: ImageBitmap): Pro
   ctx.fillRect(0, 0, SIZE, SIZE);
   ctx.drawImage(picture, 0, 0, picture.width * scale, picture.height * scale);
   const { data } = ctx.getImageData(0, 0, SIZE, SIZE);
-  // The model reads blue, green, red planes with values from 0 to 255.
+  // The model reads red, green, blue planes with values from 0 to 1.
   const area = SIZE * SIZE;
   const input = new Float32Array(area * 3);
   for (let i = 0; i < area; i++) {
-    input[i] = data[i * 4 + 2];
-    input[area + i] = data[i * 4 + 1];
-    input[area * 2 + i] = data[i * 4];
+    input[i] = data[i * 4] / 255;
+    input[area + i] = data[i * 4 + 1] / 255;
+    input[area * 2 + i] = data[i * 4 + 2] / 255;
   }
   const result = await yolo.run({
     [yolo.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, SIZE, SIZE]),
   });
-  const out = result[yolo.outputNames[0]].data as Float32Array;
+  const output = result[yolo.outputNames[0]];
+  const out = output.data as Float32Array;
 
+  // One column per candidate. The rows are centre x and y, width, height, then a
+  // score for each of 80 kinds of object, with person first.
+  const count = output.dims[2];
+  const width = picture.width * scale;
+  const height = picture.height * scale;
   const people: PersonBox[] = [];
-  let row = 0;
-  for (const stride of [8, 16, 32]) {
-    const cells = SIZE / stride;
-    for (let gy = 0; gy < cells; gy++) {
-      for (let gx = 0; gx < cells; gx++, row += ROW) {
-        const score = out[row + 4] * out[row + 5];
-        if (score < MIN_SCORE) continue;
-        const cx = ((out[row] + gx) * stride) / scale / picture.width;
-        const cy = ((out[row + 1] + gy) * stride) / scale / picture.height;
-        const w = (Math.exp(out[row + 2]) * stride) / scale / picture.width;
-        const h = (Math.exp(out[row + 3]) * stride) / scale / picture.height;
-        people.push({
-          x1: Math.max(0, cx - w / 2),
-          y1: Math.max(0, cy - h / 2),
-          x2: Math.min(1, cx + w / 2),
-          y2: Math.min(1, cy + h / 2),
-          score,
-        });
-      }
-    }
+  for (let i = 0; i < count; i++) {
+    const score = out[count * 4 + i];
+    if (score < MIN_SCORE) continue;
+    const cx = out[i] / width;
+    const cy = out[count + i] / height;
+    const w = out[count * 2 + i] / width;
+    const h = out[count * 3 + i] / height;
+    people.push({
+      x1: Math.max(0, cx - w / 2),
+      y1: Math.max(0, cy - h / 2),
+      x2: Math.min(1, cx + w / 2),
+      y2: Math.min(1, cy + h / 2),
+      score,
+    });
   }
   return people;
 }
