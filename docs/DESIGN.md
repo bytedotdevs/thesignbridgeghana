@@ -52,7 +52,8 @@ headwords narrow to 75% width instead of shrinking or breaking.
 
 ## Photos
 
-The photo always leads. The drawn figure is a rough guide, so it starts hidden.
+The signing figure on Translate is always on to start with, with the photo beside
+it. The figure is a rough guide, so the photo is never dropped.
 
 `scripts/detect_frames.py` finds the square photo inside each dictionary scan
 and `SignPhoto` crops to it. `scripts/cut_handshapes.py` cuts the letter and

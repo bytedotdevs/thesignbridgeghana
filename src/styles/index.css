@@ -2065,6 +2065,7 @@ select.field {
 .player {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  scroll-margin-top: 16px;
   overflow: hidden;
 }
 
@@ -2108,19 +2109,60 @@ select.field {
   min-height: 44px;
 }
 
-.player-figure > div {
+.player-figure {
+  display: flex;
+  align-items: flex-end;
   overflow: hidden;
-  border-radius: 0 var(--radius) var(--radius);
   background: var(--wash);
 }
 
-.player-figure p {
-  margin-top: 8px;
+.with-figure .player-side {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+}
+
+/* Wide screens fit figure, photo and controls in one row. */
+@media (min-width: 1100px) {
+  .player.with-figure {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .with-figure .player-side {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    padding: 24px;
+  }
 }
 
 @media (max-width: 760px) {
   .player {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Figure on top, then the photo beside the word, then the controls. */
+  .player.with-figure {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .with-figure .player-figure,
+  .with-figure .player-controls {
+    grid-column: 1 / -1;
+  }
+
+  .with-figure .player-photo {
+    align-self: start;
+  }
+
+  .with-figure .player-side {
+    display: contents;
+  }
+
+  .with-figure .player-text,
+  .with-figure .player-controls {
+    padding: 16px;
   }
 }
 
