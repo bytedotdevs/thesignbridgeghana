@@ -23,7 +23,7 @@ import {
   type SignPose,
 } from './signMatcher';
 
-const FILES = '/detector/';
+const { base: FILES, sizes: SIZES } = __DETECTOR__;
 
 interface Box {
   x: number;
@@ -50,31 +50,22 @@ type Progress = (fraction: number) => void;
 
 // ── Loading ──────────────────────────────────────────────────────────────────
 
-let sizes: Promise<Record<string, { size: number; transfer: number }>> | null = null;
-
-const fileSizes = () => {
-  sizes ??= fetch(`${FILES}files.json`).then((res) => {
-    if (!res.ok) throw new Error('The sign detector did not load');
-    return res.json();
-  });
-  sizes.catch(() => (sizes = null));
-  return sizes;
-};
-
 /** Size of the first download, in megabytes. */
-export const detectorMegabytes = async (): Promise<number> =>
-  Math.round(Object.values(await fileSizes()).reduce((sum, f) => sum + f.transfer, 0) / 1e6);
+export const detectorMegabytes = Math.round(
+  Object.values(SIZES).reduce((sum, f) => sum + f.transfer, 0) / 1e6
+);
 
 /** Kept for the visit, so starting the camera again is quick. */
 let downloads: Promise<Map<string, ArrayBuffer>> | null = null;
 
 async function downloadAll(onProgress: Progress): Promise<Map<string, ArrayBuffer>> {
-  const files = Object.entries(await fileSizes());
+  const files = Object.entries(SIZES);
   const total = files.reduce((sum, [, f]) => sum + f.size, 0);
   let loaded = 0;
   const entries = await Promise.all(
     files.map(async ([name]): Promise<[string, ArrayBuffer]> => {
-      const res = await fetch(FILES + name);
+      // One more try, since phone connections drop. Files that arrived are kept.
+      const res = await fetch(FILES + name).catch(() => fetch(FILES + name));
       if (!res.ok || !res.body) throw new Error('The sign detector did not load');
       const reader = res.body.getReader();
       const chunks: Uint8Array[] = [];
@@ -89,6 +80,16 @@ async function downloadAll(onProgress: Progress): Promise<Map<string, ArrayBuffe
     })
   );
   return new Map(entries);
+}
+
+/** Frees the space older versions of the camera took on this device. */
+async function dropOldFiles() {
+  if (!('caches' in window)) return;
+  await Promise.all(['hand-tracker', 'sign-detector'].map((name) => caches.delete(name)));
+  const kept = await caches.open('sign-detector-files');
+  for (const request of await kept.keys()) {
+    if (!new URL(request.url).pathname.startsWith(FILES)) await kept.delete(request);
+  }
 }
 
 let signPhotos: Promise<SignPhoto[]> | null = null;
@@ -299,8 +300,7 @@ export class SignDetector {
     const run = this.run;
     const stale = () => run !== this.run;
 
-    // The tracker this replaced was kept offline under this name.
-    if ('caches' in window) caches.delete('hand-tracker').catch(() => undefined);
+    dropOldFiles().catch(() => undefined);
     downloads ??= downloadAll(onProgress);
     downloads.catch(() => (downloads = null));
     const [files, signs] = await Promise.all([downloads, loadSignPhotos()]);

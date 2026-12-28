@@ -2308,7 +2308,8 @@ select.field {
 .camera {
   position: relative;
   aspect-ratio: 16 / 9;
-  max-height: 72vh;
+  /* Leaves room for the header, the buttons and the floating bar. */
+  max-height: max(300px, 100svh - 270px);
   width: 100%;
   background: var(--charcoal);
   color: var(--white);
@@ -2340,12 +2341,49 @@ select.field {
 
 @media (max-width: 560px) {
   .camera {
-    aspect-ratio: 3 / 4;
+    aspect-ratio: auto;
+    height: clamp(230px, 100svh - 290px, 133vw);
+    max-height: none;
   }
 }
 
 .camera + .player-controls {
   padding: 12px 18px;
+}
+
+.phone-only {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .wide-only {
+    display: none;
+  }
+
+  .phone-only {
+    display: inline;
+  }
+
+  .camera + .player-controls {
+    padding: 10px 12px 12px;
+  }
+
+  .camera + .player-controls p {
+    font-size: 15px;
+  }
+
+  /* One row of buttons, even on a 320px screen. */
+  .camera + .player-controls .row {
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .camera + .player-controls .btn {
+    flex: 1 1 auto;
+    gap: 6px;
+    padding-inline: 8px;
+  }
 }
 
 .camera-settings {
