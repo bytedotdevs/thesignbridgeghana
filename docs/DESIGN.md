@@ -31,7 +31,7 @@ headwords narrow to 75% width instead of shrinking or breaking.
   opposite side. Use it for the few main choices on a page, not for lists.
 - **Card** (`.card`): white, thin border, 18px corners, no shadow. Use it for
   signs, topics and schools.
-- **Raised card** (`.school`, `.hand-card`, `.topic-card`): a white leaf with `--shadow`. Use it
+- **Raised card** (`.raised`, `.school`, `.hand-card`, `.topic-card`): a white leaf with `--shadow`. Use it
   where each card stands alone: schools,
   letters, numbers and topics.
 - **Disc** (`.disc`): a white circle with a lime rim that holds a card's icon.
