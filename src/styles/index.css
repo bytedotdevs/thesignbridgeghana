@@ -562,6 +562,10 @@ select.field {
   }
 }
 
+.header .menu-btn:hover:not(:disabled) {
+  background: var(--wash);
+}
+
 @media (min-width: 821px) {
   .header .menu-btn {
     display: none;
@@ -645,7 +649,7 @@ select.field {
   position: fixed;
   inset: var(--header) 0 0;
   z-index: 39;
-  background: var(--lime);
+  background: var(--white);
   overflow-y: auto;
   padding: 16px var(--gutter) calc(var(--tabs) + 24px);
 }
@@ -659,11 +663,20 @@ select.field {
   text-decoration: none;
 }
 
-.menu a[aria-current],
-.menu a:hover {
+.menu a[aria-current] {
   text-decoration: underline;
   text-decoration-thickness: 4px;
   text-underline-offset: 6px;
+}
+
+/* Touch screens keep hover on the last link tapped, which would then look like
+   a second current page. */
+@media (hover: hover) {
+  .menu a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 6px;
+  }
 }
 
 .footer {
