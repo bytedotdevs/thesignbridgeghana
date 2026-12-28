@@ -4,6 +4,7 @@ import { LayoutGrid, List, Search } from 'lucide-react';
 import { LoadState } from '../components/common/LoadState';
 import { SignRow, SignTile } from '../components/dictionary/SignTile';
 import { useDictionary } from '../context/DictionaryContext';
+import { EVERYDAY } from '../data/everyday';
 import { searchService } from '../services/searchService';
 import { GSLSearchIndexItem, SortOption, ViewMode } from '../types/dictionary';
 import { sentenceCase, signCount } from '../utils/text';
@@ -12,7 +13,9 @@ import { usePageTitle } from '../utils/usePageTitle';
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const PAGE = 60;
 
+/** Words come first, then the few entries that start with a number. */
 const byWord = (a: GSLSearchIndexItem, b: GSLSearchIndexItem) =>
+  Number(/^\d/.test(a.primaryWord)) - Number(/^\d/.test(b.primaryWord)) ||
   a.primaryWord.localeCompare(b.primaryWord);
 
 const SORTS: Record<Exclude<SortOption, 'relevance'>, typeof byWord> = {
@@ -23,7 +26,7 @@ const SORTS: Record<Exclude<SortOption, 'relevance'>, typeof byWord> = {
 };
 
 const DictionaryPage: React.FC = () => {
-  const { searchIndex, categories, manifest, isLoading, error } = useDictionary();
+  const { searchIndex, categories, manifest, getSign, isLoading, error } = useDictionary();
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<ViewMode>('grid');
   const [shown, setShown] = useState(PAGE);
@@ -92,6 +95,7 @@ const DictionaryPage: React.FC = () => {
 
   const visible = results.slice(0, shown);
   const filtered = Boolean(query || category || letter);
+  const welcoming = !filtered && sort === defaultSort && view === 'grid';
 
   return (
     <>
@@ -180,6 +184,18 @@ const DictionaryPage: React.FC = () => {
       </div>
 
       <div className="wrap" style={{ paddingBottom: 72 }}>
+        {welcoming && (
+          <section style={{ paddingBlock: '28px 24px' }}>
+            <h2 style={{ marginBottom: 20 }}>Everyday signs</h2>
+            <ul className="grid swipe">
+              {EVERYDAY.map((slug) => {
+                const item = getSign(slug);
+                return item ? <SignTile key={slug} sign={item} /> : null;
+              })}
+            </ul>
+          </section>
+        )}
+        {welcoming && <h2>All signs, A to Z</h2>}
         <div className="result-line">
           <p role="status">{signCount(results.length)}</p>
           {filtered && (
