@@ -670,7 +670,7 @@ select.field {
   background: var(--charcoal);
   color: var(--white);
   padding-block: 20px;
-  border-radius: var(--leaf) 0 0;
+  border-radius: var(--leaf) var(--leaf) 0 0;
 }
 
 .footer .wrap {
@@ -721,6 +721,28 @@ select.field {
 .footer-source {
   color: #d5d1d1;
   font-size: 14px;
+}
+
+/* On phones the footer is a centred card, in line with the page's other cards. */
+@media (max-width: 720px) {
+  .footer {
+    margin-inline: var(--gutter);
+    border-radius: var(--leaf);
+  }
+
+  .footer .wrap {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .footer nav {
+    justify-content: center;
+  }
+
+  .footer-source {
+    max-width: 24ch;
+    text-wrap: balance;
+  }
 }
 
 /* Level with the floating bar, or just above it where the bar fills the width. */
