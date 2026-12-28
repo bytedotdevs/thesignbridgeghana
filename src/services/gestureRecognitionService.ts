@@ -1,13 +1,10 @@
 /**
- * GestureRecognitionService — Real-time Sign Language & YOLO Object Detection
+ * Camera sign guessing.
  *
- * Architecture inspired by YOLO & OpenCV (https://github.com/RR234B/Obj--detection.git):
- *  - 🎥 Real-time webcam video stream processing
- *  - 🤖 AI-powered YOLO object recognition (Hands, Face, Pose, Sign Gestures)
- *  - 👁️ Live OpenCV-style video processing (Color, Edge Detection, High Contrast HUD)
- *  - 📦 Real-time Bounding Boxes around detected objects with (x1, y1, x2, y2)
- *  - 🏷️ Object class labels and confidence scores (label = f"{class_name} {confidence:.2f}")
- *  - ⚡ Fast matching against all 1,514+ vocabularies in the GSL Dictionary + Alphabet + Numbers
+ * MediaPipe Holistic finds hand, face and body points in each video frame, on
+ * the device. Simple rules then turn the hand's shape and position into
+ * features, and compare those with the written descriptions in the dictionary.
+ * This is not a trained sign language model, so results are guesses.
  */
 
 import { GSLSearchIndexItem } from '../types/dictionary';
@@ -19,7 +16,7 @@ export interface LandmarkPoint {
   visibility?: number;
 }
 
-export interface YOLOBoundingBox {
+export interface DetectionBox {
   id: string;
   classId: number;
   className: string;
@@ -41,8 +38,8 @@ export interface GestureFrame {
   pose: LandmarkPoint[];
   face: LandmarkPoint[];
   confidence: number;
-  yoloBoxes: YOLOBoundingBox[];
-  activeSignBox: YOLOBoundingBox | null;
+  boxes: DetectionBox[];
+  activeSignBox: DetectionBox | null;
   fps: number;
   inferenceMs: number;
 }
@@ -59,14 +56,14 @@ export interface RecognitionResult {
   matchedSign: GSLSearchIndexItem | null;
   isNewWord: boolean;
   timestamp: number;
-  boundingBox?: YOLOBoundingBox;
+  boundingBox?: DetectionBox;
   classId?: number;
   className?: string;
   alternatives?: AlternativeMatch[];
 }
 
 export type DetectingState = 'idle' | 'detecting' | 'recognized' | 'error';
-export type OpenCVFilterMode = 'normal' | 'edges' | 'grayscale-hud' | 'high-contrast';
+export type VideoFilter = 'normal' | 'edges' | 'grayscale' | 'high-contrast';
 
 type DetectingCallback = (state: DetectingState) => void;
 type RecognitionCallback = (result: RecognitionResult) => void;
@@ -105,10 +102,37 @@ interface SignProfile {
   keywords: string[];
 }
 
+/** Served from this site (see vite.config.ts), so no video tool calls out. */
+const MEDIAPIPE_PATH = '/mediapipe/holistic/';
+
+let holisticScript: Promise<any> | null = null;
+
+/** The package is a classic script that sets a global, so load it as one. */
+function loadHolistic(): Promise<any> {
+  if (!holisticScript) {
+    holisticScript = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = `${MEDIAPIPE_PATH}holistic.js`;
+      script.onload = () => {
+        const Holistic = (window as any).Holistic;
+        if (Holistic) resolve(Holistic);
+        else reject(new Error('Hand tracker did not start'));
+      };
+      script.onerror = () => reject(new Error('Hand tracker did not load'));
+      document.head.appendChild(script);
+    });
+    holisticScript.catch(() => {
+      holisticScript = null;
+    });
+  }
+  return holisticScript;
+}
+
 class GestureRecognitionService {
   private isInitialized = false;
   private holistic: any = null;
-  private camera: any = null;
+  /** Changes on every start and stop, so late work from an old run is dropped. */
+  private runId = 0;
   private recognitionCallbacks: RecognitionCallback[] = [];
   private frameCallbacks: FrameCallback[] = [];
   private detectingCallbacks: DetectingCallback[] = [];
@@ -120,8 +144,6 @@ class GestureRecognitionService {
   private stableCount = 0;
   private recognitionTimer: ReturnType<typeof setTimeout> | null = null;
   private detectingTimer: ReturnType<typeof setTimeout> | null = null;
-  private simulationTimer: ReturnType<typeof setInterval> | null = null;
-  private isSimulating = false;
   private frameCount = 0;
   private lastFrameTime = performance.now();
   private currentFps = 30;
@@ -242,59 +264,62 @@ class GestureRecognitionService {
   }
 
   /**
-   * Start real-time detection from video element.
-   * If MediaPipe fails to load, gracefully starts fallback simulated detection.
+   * Starts reading a playing video. Rejects if the hand tracker cannot load,
+   * so the caller can say so. It must never fall back to made-up results.
    */
   async startFromVideo(videoElement: HTMLVideoElement): Promise<void> {
+    this.stopCamera();
+    const run = ++this.runId;
+    const Holistic = await loadHolistic();
+    const holistic = new Holistic({ locateFile: (file: string) => `${MEDIAPIPE_PATH}${file}` });
+    holistic.setOptions({
+      modelComplexity: 0, // fastest inference
+      smoothLandmarks: true,
+      enableSegmentation: false,
+      smoothSegmentation: false,
+      refineFaceLandmarks: false,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5,
+    });
+    holistic.onResults((results: any) => {
+      if (run !== this.runId) return;
+      this.processHolisticResults(
+        results,
+        videoElement.videoWidth || 640,
+        videoElement.videoHeight || 480
+      );
+    });
+
     try {
-      const holisticModule = await import('@mediapipe/holistic');
-      const cameraModule = await import('@mediapipe/camera_utils');
-
-      const Holistic = (holisticModule as any).Holistic || (holisticModule as any).default?.Holistic;
-      const Camera = (cameraModule as any).Camera || (cameraModule as any).default?.Camera;
-
-      if (!Holistic || !Camera) {
-        throw new Error('MediaPipe holistic/camera constructor unavailable');
-      }
-
-      this.holistic = new Holistic({
-        locateFile: (file: string) =>
-          `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${file}`,
-      });
-
-      this.holistic.setOptions({
-        modelComplexity: 0, // fastest inference
-        smoothLandmarks: true,
-        enableSegmentation: false,
-        smoothSegmentation: false,
-        refineFaceLandmarks: false,
-        minDetectionConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      });
-
-      this.holistic.onResults((results: any) => {
-        this.processHolisticResults(results, videoElement.videoWidth || 640, videoElement.videoHeight || 480);
-      });
-
-      this.camera = new Camera(videoElement, {
-        onFrame: async () => {
-          if (this.holistic) {
-            await this.holistic.send({ image: videoElement });
-          }
-        },
-        width: 640,
-        height: 480,
-      });
-
-      await this.camera.start();
+      await holistic.initialize();
     } catch (err) {
-      console.warn('MediaPipe camera initialisation fell back to simulated detection:', err);
-      this.startSimulationMode();
+      holistic.close();
+      throw err;
     }
+    if (run !== this.runId) {
+      holistic.close();
+      return;
+    }
+    this.holistic = holistic;
+
+    const step = async () => {
+      if (run !== this.runId) return;
+      try {
+        if (videoElement.readyState >= videoElement.HAVE_CURRENT_DATA) {
+          await holistic.send({ image: videoElement });
+        }
+        if (run === this.runId) requestAnimationFrame(step);
+      } catch (err) {
+        if (run !== this.runId) return;
+        console.error('Hand tracking stopped:', err);
+        this.emitDetectingState('error');
+      }
+    };
+    requestAnimationFrame(step);
   }
 
   /**
-   * Process incoming camera frame, compute YOLO bounding boxes, and classify sign
+   * Process incoming camera frame, compute bounding boxes, and classify sign
    */
   private processHolisticResults(results: any, videoW: number, videoH: number): void {
     const now = performance.now();
@@ -313,11 +338,11 @@ class GestureRecognitionService {
     const baseConfidence = this.calculateConfidence(results);
     const hasHands = rightHand.length >= 21 || leftHand.length >= 21;
 
-    // Build YOLO Bounding Boxes
-    const yoloBoxes = this.generateYOLOBoxes(leftHand, rightHand, pose, face, videoW, videoH);
+    // Build bounding Boxes
+    const boxes = this.buildBoxes(leftHand, rightHand, pose, face, videoW, videoH);
 
     // Active Sign Target Bounding Box
-    let activeSignBox: YOLOBoundingBox | null = null;
+    let activeSignBox: DetectionBox | null = null;
     let primaryCandidate: { item: GSLSearchIndexItem; score: number; alternatives: AlternativeMatch[] } | null = null;
 
     if (hasHands) {
@@ -351,12 +376,12 @@ class GestureRecognitionService {
         x2,
         y2,
         label: `Sign: ${signName} ${confScore.toFixed(2)}`,
-        color: '#22c55e',
+        color: '#88fd66',
         category: primaryCandidate?.item.category,
         boxType: 'sign',
       };
 
-      yoloBoxes.unshift(activeSignBox);
+      boxes.unshift(activeSignBox);
     }
 
     const frame: GestureFrame = {
@@ -366,7 +391,7 @@ class GestureRecognitionService {
       pose,
       face,
       confidence: baseConfidence,
-      yoloBoxes,
+      boxes,
       activeSignBox,
       fps: this.currentFps,
       inferenceMs: Math.round(delta),
@@ -427,17 +452,17 @@ class GestureRecognitionService {
   }
 
   /**
-   * Generates YOLO-style bounding boxes for hands, face, and person
+   * Generates bounding boxes for hands, face, and person
    */
-  private generateYOLOBoxes(
+  private buildBoxes(
     leftHand: LandmarkPoint[],
     rightHand: LandmarkPoint[],
     pose: LandmarkPoint[],
     face: LandmarkPoint[],
     _w: number,
     _h: number
-  ): YOLOBoundingBox[] {
-    const boxes: YOLOBoundingBox[] = [];
+  ): DetectionBox[] {
+    const boxes: DetectionBox[] = [];
 
     // Right Hand Box (Class ID: 2)
     if (rightHand && rightHand.length >= 21) {
@@ -459,7 +484,7 @@ class GestureRecognitionService {
         x2,
         y2,
         label: `Hand: Right ${conf.toFixed(2)}`,
-        color: '#00ff41',
+        color: '#88fd66',
         boxType: 'hand',
       });
     }
@@ -484,7 +509,7 @@ class GestureRecognitionService {
         x2,
         y2,
         label: `Hand: Left ${conf.toFixed(2)}`,
-        color: '#00ff41',
+        color: '#88fd66',
         boxType: 'hand',
       });
     }
@@ -509,7 +534,7 @@ class GestureRecognitionService {
         x2,
         y2,
         label: `Face ${conf.toFixed(2)}`,
-        color: '#38bdf8',
+        color: '#ffffff',
         boxType: 'face',
       });
     }
@@ -538,7 +563,7 @@ class GestureRecognitionService {
           x2,
           y2,
           label: `Person ${conf.toFixed(2)}`,
-          color: '#94a3b8',
+          color: '#ffffff',
           boxType: 'pose',
         });
       }
@@ -739,167 +764,8 @@ class GestureRecognitionService {
     };
   }
 
-  /**
-   * Simulation mode: Emits realistic YOLO bounding boxes, landmark points, and signs
-   * Ensures uninterrupted interactive testing even if MediaPipe is loading or webcam permissions are pending.
-   */
-  private startSimulationMode(): void {
-    if (this.isSimulating || !this.gslIndex.length) return;
-    this.isSimulating = true;
-
-    const demoVocabularies = [
-      'HELLO', 'WELCOME', 'SCHOOL', 'TEACHER', 'FRIEND', 'WATER', 'FOOD',
-      'THANK YOU', 'FAMILY', 'MOTHER', 'FATHER', 'HOSPITAL', 'DOCTOR', 'HAPPY',
-      'GOOD', 'MORNING', 'YES', 'HELP', 'HOME', 'BOOK',
-    ];
-
-    let idx = 0;
-    this.emitDetectingState('detecting');
-
-    this.simulationTimer = setInterval(() => {
-      const word = demoVocabularies[idx % demoVocabularies.length];
-      const matched = this.gslIndex.find(
-        (s) => s.primaryWord.toUpperCase() === word || s.normalizedWord.toUpperCase() === word
-      ) || this.gslIndex[idx % this.gslIndex.length];
-
-      const t = Date.now() / 1000;
-      const handX = 0.52 + Math.sin(t * 1.5) * 0.08;
-      const handY = 0.42 + Math.cos(t * 1.2) * 0.06;
-
-      const rightHand: LandmarkPoint[] = Array.from({ length: 21 }, (_, i) => ({
-        x: handX + Math.sin(t + i * 0.3) * 0.06,
-        y: handY + Math.cos(t + i * 0.3) * 0.05,
-        z: -0.05,
-      }));
-
-      const pose: LandmarkPoint[] = Array.from({ length: 33 }, () => ({
-        x: 0.5,
-        y: 0.5,
-        z: 0,
-        visibility: 0.95,
-      }));
-
-      const face: LandmarkPoint[] = Array.from({ length: 10 }, (_, i) => ({
-        x: 0.5 + Math.sin(i) * 0.04,
-        y: 0.28 + Math.cos(i) * 0.04,
-        z: 0,
-      }));
-
-      const conf = 0.92 + Math.random() * 0.06;
-
-      const yoloBoxes: YOLOBoundingBox[] = [
-        {
-          id: 'sim-sign',
-          classId: 4,
-          className: `Sign: ${matched.primaryWord}`,
-          confidence: conf,
-          x1: Math.max(0.1, handX - 0.12),
-          y1: Math.max(0.1, handY - 0.14),
-          x2: Math.min(0.9, handX + 0.12),
-          y2: Math.min(0.9, handY + 0.14),
-          label: `Sign: ${matched.primaryWord} ${conf.toFixed(2)}`,
-          color: '#22c55e',
-          category: matched.category,
-          boxType: 'sign',
-        },
-        {
-          id: 'sim-hand',
-          classId: 2,
-          className: 'Hand: Right',
-          confidence: 0.94,
-          x1: Math.max(0.1, handX - 0.08),
-          y1: Math.max(0.1, handY - 0.08),
-          x2: Math.min(0.9, handX + 0.08),
-          y2: Math.min(0.9, handY + 0.08),
-          label: `Hand: Right 0.94`,
-          color: '#00ff41',
-          boxType: 'hand',
-        },
-        {
-          id: 'sim-face',
-          classId: 1,
-          className: 'Face',
-          confidence: 0.96,
-          x1: 0.44,
-          y1: 0.20,
-          x2: 0.56,
-          y2: 0.34,
-          label: 'Face 0.96',
-          color: '#38bdf8',
-          boxType: 'face',
-        },
-        {
-          id: 'sim-person',
-          classId: 0,
-          className: 'Person',
-          confidence: 0.98,
-          x1: 0.32,
-          y1: 0.22,
-          x2: 0.68,
-          y2: 0.82,
-          label: 'Person 0.98',
-          color: '#94a3b8',
-          boxType: 'pose',
-        },
-      ];
-
-      const simFrame: GestureFrame = {
-        timestamp: Date.now(),
-        rightHand,
-        leftHand: [],
-        pose,
-        face,
-        confidence: conf,
-        yoloBoxes,
-        activeSignBox: yoloBoxes[0],
-        fps: 30,
-        inferenceMs: 16,
-      };
-
-      this.emitFrame(simFrame);
-      this.emitDetectingState('detecting');
-
-      setTimeout(() => {
-        this.emitDetectingState('recognized');
-        const altIndices = [(idx + 1) % this.gslIndex.length, (idx + 2) % this.gslIndex.length, (idx + 3) % this.gslIndex.length];
-        const alternatives: AlternativeMatch[] = altIndices.map((ai) => ({
-          word: this.gslIndex[ai].primaryWord,
-          confidence: 0.75 + Math.random() * 0.15,
-          matchedSign: this.gslIndex[ai],
-        }));
-
-        this.emit({
-          word: matched.primaryWord,
-          confidence: conf,
-          matchedSign: matched,
-          isNewWord: word !== this.lastRecognizedWord,
-          timestamp: Date.now(),
-          boundingBox: yoloBoxes[0],
-          classId: 4,
-          className: `Sign: ${matched.primaryWord}`,
-          alternatives,
-        });
-
-        this.lastRecognizedWord = word;
-
-        setTimeout(() => {
-          this.emitDetectingState('detecting');
-        }, 800);
-      }, 400);
-
-      idx++;
-    }, 2800);
-  }
-
   stopCamera(): void {
-    if (this.camera) {
-      try {
-        this.camera.stop();
-      } catch (e) {
-        console.warn('Error stopping camera:', e);
-      }
-      this.camera = null;
-    }
+    this.runId += 1;
     if (this.holistic) {
       try {
         this.holistic.close();
@@ -907,10 +773,6 @@ class GestureRecognitionService {
         console.warn('Error closing holistic:', e);
       }
       this.holistic = null;
-    }
-    if (this.simulationTimer) {
-      clearInterval(this.simulationTimer);
-      this.simulationTimer = null;
     }
     if (this.recognitionTimer) {
       clearTimeout(this.recognitionTimer);
@@ -920,7 +782,6 @@ class GestureRecognitionService {
       clearTimeout(this.detectingTimer);
       this.detectingTimer = null;
     }
-    this.isSimulating = false;
     this.gestureBuffer = [];
     this.frameCount = 0;
     this.lastRecognizedWord = '';

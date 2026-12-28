@@ -1,241 +1,229 @@
-import React, { useState, useEffect } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { LayoutGrid, List, Search } from 'lucide-react';
+import { LoadState } from '../components/common/LoadState';
+import { SignRow, SignTile } from '../components/dictionary/SignTile';
 import { useDictionary } from '../context/DictionaryContext';
-import { SearchBar } from '../components/dictionary/SearchBar';
-import { AlphabetRibbon } from '../components/dictionary/AlphabetRibbon';
-import { CategoryPills } from '../components/dictionary/CategoryPills';
-import { VocabularyGrid } from '../components/dictionary/VocabularyGrid';
-import { ViewMode, SortOption, GSLSearchIndexItem } from '../types/dictionary';
-import {
-  Grid,
-  List,
-  SlidersHorizontal,
-  ArrowUpDown,
-  Filter,
-  X,
-  BookOpen,
-  Sparkles,
-} from 'lucide-react';
-import { Badge } from '../components/common/Badge';
+import { searchService } from '../services/searchService';
+import { GSLSearchIndexItem, SortOption, ViewMode } from '../types/dictionary';
+import { sentenceCase, signCount } from '../utils/text';
+import { usePageTitle } from '../utils/usePageTitle';
 
-export const DictionaryPage: React.FC<{
-  onSelectSign: (item: GSLSearchIndexItem) => void;
-  initialCategory?: string | null;
-  initialLetter?: string | null;
-}> = ({ onSelectSign, initialCategory, initialLetter }) => {
-  const {
-    filteredResults,
-    totalResultsCount,
-    searchQuery,
-    setSearchQuery,
-    selectedLetter,
-    setSelectedLetter,
-    selectedCategory,
-    setSelectedCategory,
-    viewMode,
-    setViewMode,
-    sortOption,
-    setSortOption,
-    resetFilters,
-    isLoading,
-    categories,
-  } = useDictionary();
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const PAGE = 60;
 
-  // Set initial filters from URL params if present
+const byWord = (a: GSLSearchIndexItem, b: GSLSearchIndexItem) =>
+  a.primaryWord.localeCompare(b.primaryWord);
+
+const SORTS: Record<Exclude<SortOption, 'relevance'>, typeof byWord> = {
+  'alphabetical-asc': byWord,
+  'alphabetical-desc': (a, b) => byWord(b, a),
+  'page-asc': (a, b) => a.bookPage - b.bookPage,
+  category: (a, b) => a.category.localeCompare(b.category) || byWord(a, b),
+};
+
+const DictionaryPage: React.FC = () => {
+  const { searchIndex, categories, manifest, isLoading, error } = useDictionary();
+  const [params, setParams] = useSearchParams();
+  const [view, setView] = useState<ViewMode>('grid');
+  const [shown, setShown] = useState(PAGE);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // The address holds the filters, so a search can be shared and Back works.
+  const query = params.get('q') ?? '';
+  const category = params.get('category') ?? '';
+  const letter = (params.get('letter') ?? '').toUpperCase();
+  const defaultSort: SortOption = query ? 'relevance' : 'alphabetical-asc';
+  const requested = params.get('sort');
+  const sort: SortOption = requested && requested in SORTS ? (requested as SortOption) : defaultSort;
+
+  const setFilter = (name: string, value: string, replace = false) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value) next.set(name, value);
+        else next.delete(name);
+        return next;
+      },
+      { replace, preventScrollReset: true }
+    );
+
+  const deferredQuery = useDeferredValue(query);
+  const results = useMemo(() => {
+    if (!searchIndex.length) return [];
+    const found = searchService.search(deferredQuery, {
+      categorySlug: category || undefined,
+      letter: letter || undefined,
+    });
+    return sort === 'relevance' ? found : [...found].sort(SORTS[sort]);
+  }, [searchIndex, deferredQuery, category, letter, sort]);
+
+  const topic = categories.find((c) => c.slug === category);
+  usePageTitle(topic ? `${sentenceCase(topic.name)} signs` : 'Dictionary');
+
+  useEffect(() => setShown(PAGE), [deferredQuery, category, letter, sort]);
+
+  // Load the next rows just before the reader reaches the end.
   useEffect(() => {
-    if (initialCategory) {
-      setSelectedCategory(initialCategory);
-    }
-    if (initialLetter) {
-      setSelectedLetter(initialLetter.toUpperCase());
-    }
-  }, [initialCategory, initialLetter]);
+    const el = moreRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => entries[0].isIntersecting && setShown((n) => n + PAGE),
+      { rootMargin: '900px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shown, results]);
 
-  const hasActiveFilters = searchQuery || selectedLetter || selectedCategory;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (document.activeElement as HTMLElement | null)?.tagName ?? '';
+      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
-  const currentCategoryObj = categories.find((c) => c.slug === selectedCategory);
+  if (isLoading || error) return <LoadState />;
+
+  const visible = results.slice(0, shown);
+  const filtered = Boolean(query || category || letter);
 
   return (
-    <div style={{ paddingTop: '32px', paddingBottom: '80px' }}>
-      <div className="app-container">
-        {/* Header Title */}
-        <div style={{ marginBottom: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <Badge variant="blue" size="sm">
-              Official Dictionary Browser
-            </Badge>
-            {currentCategoryObj && (
-              <Badge variant="gold" size="sm">
-                Category: {currentCategoryObj.name}
-              </Badge>
-            )}
-            {selectedLetter && (
-              <Badge variant="emerald" size="sm">
-                Letter: {selectedLetter}
-              </Badge>
-            )}
-          </div>
-
-          <h1 style={{ fontSize: 'clamp(26px, 4vw, 38px)', fontWeight: 800, color: 'var(--ink-primary)' }}>
-            Ghanaian Sign Language Vocabulary
-          </h1>
-          <p style={{ fontSize: '15px', color: 'var(--ink-secondary)', marginTop: '4px' }}>
-            Browse and search all 1,516 official GSL signs with illustrations and step-by-step hand movement descriptions.
-          </p>
-        </div>
-
-        {/* Search Bar */}
-        <div style={{ marginBottom: '20px' }}>
-          <SearchBar size="md" onSelectResult={onSelectSign} />
-        </div>
-
-        {/* Alphabet Ribbon */}
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            borderRadius: '18px',
-            padding: '8px 14px',
-            border: '1px solid rgba(220, 230, 245, 0.8)',
-            boxShadow: '0 2px 10px rgba(15, 23, 42, 0.03)',
-            marginBottom: '16px',
-          }}
-        >
-          <AlphabetRibbon />
-        </div>
-
-        {/* Category Pills */}
-        <CategoryPills />
-
-        {/* Controls & Active Filter Bar */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '14px',
-            padding: '14px 18px',
-            backgroundColor: 'rgba(255, 255, 255, 0.8)',
-            backdropFilter: 'blur(12px)',
-            borderRadius: '16px',
-            border: '1px solid rgba(220, 230, 245, 0.8)',
-            marginBottom: '24px',
-          }}
-        >
-          {/* Results Count & Active Pills */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--ink-primary)' }}>
-              {totalResultsCount} {totalResultsCount === 1 ? 'Sign' : 'Signs'} Found
-            </span>
-
-            {hasActiveFilters && (
-              <button
-                onClick={resetFilters}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  padding: '3px 10px',
-                  borderRadius: '9999px',
-                  backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                  color: '#dc2626',
-                  border: '1px solid rgba(239, 68, 68, 0.2)',
-                  cursor: 'pointer',
-                }}
-              >
-                <X size={12} />
-                <span>Clear All Filters</span>
-              </button>
-            )}
-          </div>
-
-          {/* Sort & View Switcher */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            {/* Sort Dropdown */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <ArrowUpDown size={14} color="#64748b" />
-              <select
-                value={sortOption}
-                onChange={(e) => setSortOption(e.target.value as SortOption)}
-                style={{
-                  padding: '6px 10px',
-                  borderRadius: '10px',
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#ffffff',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  color: 'var(--ink-primary)',
-                  cursor: 'pointer',
-                  outline: 'none',
-                }}
-                aria-label="Sort vocabulary"
-              >
-                <option value="alphabetical-asc">A to Z (Alphabetical)</option>
-                <option value="alphabetical-desc">Z to A (Reverse)</option>
-                <option value="page-asc">Book Page Order</option>
-                <option value="category">Group by Category</option>
-              </select>
-            </div>
-
-            {/* View Mode Toggle */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                backgroundColor: 'rgba(241, 245, 249, 0.9)',
-                borderRadius: '10px',
-                padding: '3px',
-                border: '1px solid #cbd5e1',
-              }}
-            >
-              <button
-                onClick={() => setViewMode('grid')}
-                style={{
-                  padding: '4px 8px',
-                  borderRadius: '7px',
-                  border: 'none',
-                  backgroundColor: viewMode === 'grid' ? '#ffffff' : 'transparent',
-                  color: viewMode === 'grid' ? 'var(--ink-primary)' : '#64748b',
-                  boxShadow: viewMode === 'grid' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-                aria-label="Grid view"
-              >
-                <Grid size={16} />
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                style={{
-                  padding: '4px 8px',
-                  borderRadius: '7px',
-                  border: 'none',
-                  backgroundColor: viewMode === 'list' ? '#ffffff' : 'transparent',
-                  color: viewMode === 'list' ? 'var(--ink-primary)' : '#64748b',
-                  boxShadow: viewMode === 'list' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-                aria-label="List view"
-              >
-                <List size={16} />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Vocabulary Items Grid */}
-        <VocabularyGrid
-          items={filteredResults}
-          isLoading={isLoading}
-          viewMode={viewMode}
-          onSelectItem={onSelectSign}
-          onResetFilters={resetFilters}
-        />
+    <>
+      <div className="wrap page-head">
+        <h1>{topic ? sentenceCase(topic.name) : 'Dictionary'}</h1>
       </div>
-    </div>
+
+      <div className="toolbar">
+        <div className="wrap">
+          <div className="toolbar-row">
+            <div className="search">
+              <Search size={20} aria-hidden />
+              <input
+                ref={inputRef}
+                className="field"
+                type="search"
+                value={query}
+                onChange={(e) => setFilter('q', e.target.value, true)}
+                placeholder="Search a word or a movement"
+                aria-label="Search the dictionary"
+                autoComplete="off"
+              />
+            </div>
+            <select
+              className="field"
+              aria-label="Topic"
+              value={category}
+              onChange={(e) => setFilter('category', e.target.value)}
+            >
+              <option value="">All topics</option>
+              {categories.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {sentenceCase(c.name)} ({c.count})
+                </option>
+              ))}
+            </select>
+            <select
+              className="field"
+              aria-label="Order"
+              value={sort}
+              onChange={(e) =>
+                setFilter('sort', e.target.value === defaultSort ? '' : e.target.value)
+              }
+            >
+              {query && <option value="relevance">Best match</option>}
+              <option value="alphabetical-asc">A to Z</option>
+              <option value="alphabetical-desc">Z to A</option>
+              <option value="page-asc">Book order</option>
+              <option value="category">By topic</option>
+            </select>
+            <div className="view-toggle" role="group" aria-label="View">
+              <button
+                type="button"
+                className="btn"
+                aria-pressed={view === 'grid'}
+                aria-label="Photos"
+                onClick={() => setView('grid')}
+              >
+                <LayoutGrid size={20} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="btn"
+                aria-pressed={view === 'list'}
+                aria-label="List with descriptions"
+                onClick={() => setView('list')}
+              >
+                <List size={20} aria-hidden />
+              </button>
+            </div>
+          </div>
+          <div className="letters" role="group" aria-label="First letter">
+            {LETTERS.map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={letter === l}
+                aria-label={`${l}, ${signCount(manifest?.letterCounts[l] ?? 0)}`}
+                onClick={() => setFilter('letter', letter === l ? '' : l)}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="wrap" style={{ paddingBottom: 72 }}>
+        <div className="result-line">
+          <p role="status">{signCount(results.length)}</p>
+          {filtered && (
+            <button type="button" className="link" onClick={() => setParams({})}>
+              Clear filters
+            </button>
+          )}
+        </div>
+
+        {results.length === 0 ? (
+          <div className="notice" style={{ paddingTop: 24 }}>
+            <h2>No sign found{query && ` for “${query}”`}</h2>
+            <p className="lede">
+              Try a simpler word, or clear the filters. Names and new words are usually spelled by
+              hand.
+            </p>
+            <Link className="btn btn-solid" to={`/alphabet?word=${encodeURIComponent(query)}`}>
+              Spell it by hand
+            </Link>
+          </div>
+        ) : view === 'grid' ? (
+          <ul className="grid">
+            {visible.map((sign) => (
+              <SignTile key={sign.id} sign={sign} />
+            ))}
+          </ul>
+        ) : (
+          <ul className="sign-rows">
+            {visible.map((sign) => (
+              <SignRow key={sign.id} sign={sign} />
+            ))}
+          </ul>
+        )}
+
+        {shown < results.length && (
+          <div className="more" ref={moreRef}>
+            <button type="button" className="btn" onClick={() => setShown((n) => n + PAGE)}>
+              Show more signs
+            </button>
+          </div>
+        )}
+      </div>
+    </>
   );
 };
+
+export default DictionaryPage;

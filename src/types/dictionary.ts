@@ -1,25 +1,3 @@
-export interface GSLVocabulary {
-  id: string;
-  slug: string;
-  word: string;
-  primaryWord: string;
-  normalizedWord: string;
-  letter: string;
-  synonyms: string[];
-  definition: string;
-  category: string;
-  categorySlug: string;
-  image: {
-    src: string;
-    alt: string;
-  };
-  source: {
-    title: string;
-    page: number;
-    pdfPage: number;
-  };
-}
-
 export interface GSLSearchIndexItem {
   id: string;
   slug: string;
@@ -33,6 +11,8 @@ export interface GSLSearchIndexItem {
   image: string;
   bookPage: number;
   synonyms: string[];
+  /** Where the square photo sits in the scan: [x, y, width, height], 0 to 1. */
+  frame?: [number, number, number, number];
 }
 
 export interface GSLCategory {
@@ -77,11 +57,5 @@ export interface FavoriteItem {
   note?: string;
 }
 
-export interface RecentSearchItem {
-  query: string;
-  timestamp: string;
-  resultCount: number;
-}
-
-export type ViewMode = 'grid' | 'list' | 'compact';
-export type SortOption = 'alphabetical-asc' | 'alphabetical-desc' | 'page-asc' | 'category';
+export type ViewMode = 'grid' | 'list';
+export type SortOption = 'relevance' | 'alphabetical-asc' | 'alphabetical-desc' | 'page-asc' | 'category';

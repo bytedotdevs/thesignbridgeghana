@@ -2135,26 +2135,16 @@ const AV = {
   TORSO_BOT_W:  55,   // torso half-width at waist
   UPPER_ARM:    68,   // upper arm bone length
   FORE_ARM:     60,   // forearm bone length
-  // Colors (Rylo-inspired clean light theme)
-  BODY:      '#1a1a2e',
-  BODY_FILL: 'rgba(235,242,255,0.7)',
-  SKIN:      '#e8c9a0',
-  SKIN_LIGHT:'#fae5cf',
-  SKIN_SHADOW:'#d4b082',
-  BONE_R:    '#ef4444',
-  BONE_R_HL: '#fca5a5',
-  BONE_L:    '#22c55e',
-  BONE_L_HL: '#86efac',
-  JOINT:     '#3b82f6',
-  JOINT_W:   '#ffffff',
-  THUMB_C:   '#a855f7',
-  INDEX_C:   '#3b82f6',
-  MIDDLE_C:  '#22c55e',
-  RING_C:    '#f97316',
-  PINKY_C:   '#ec4899',
-  ARROW_R:   'rgba(59,130,246,0.95)',
-  ARROW_L:   'rgba(34,197,94,0.95)',
-  FACE_LINE: '#1a1a2e',
+  // Colours: brown skin, white shirt and black arrows, as in the photos
+  BODY:      '#262324',
+  BODY_FILL: '#ffffff',
+  SKIN:      '#8b5a3c',
+  HAIR:      '#1d1614',
+  SKIN_EDGE: '#4d2f1f',
+  SKIN_SHADOW:'#5f3a25',
+  ARROW_R:   '#262324',
+  ARROW_L:   '#262324',
+  FACE_LINE: '#2a1509',
 };
 
 // ─── Analytic 2-Bone Inverse Kinematics (IK) ───────────────────────────────────
@@ -2368,22 +2358,12 @@ export function applyPoseToRig(rig: AvatarRig, pose: SignPose2D): void {
   const { ctx, width, height } = rig;
   ctx.clearRect(0, 0, width, height);
 
-  // Clean light canvas background
-  ctx.fillStyle = '#f8faff';
+  // Same studio white as the dictionary photos
+  ctx.fillStyle = '#f4f5f3';
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle dot grid
-  ctx.fillStyle = 'rgba(100,130,180,0.12)';
-  for (let x = 20; x < width; x += 28) {
-    for (let y = 20; y < height; y += 28) {
-      ctx.beginPath();
-      ctx.arc(x, y, 1.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
   // Scale to fit canvas
-  const scale = Math.min(width / 340, height / 360) * 0.88;
+  const scale = Math.min(width / 420, height / 360) * 0.88;
   const cx    = width  / 2;
   const cy    = height * 0.44;
 
@@ -2404,60 +2384,69 @@ export function applyPoseToRig(rig: AvatarRig, pose: SignPose2D): void {
 function drawAvatarBody(ctx: CanvasRenderingContext2D, pose: SignPose2D, timeNow: number): void {
   const f = pose.face;
 
-  // ── 1. TORSO ──────────────────────────────────────────────────────────────
-  ctx.beginPath();
-  ctx.moveTo(-AV.SHOULDER_W, AV.SHOULDER_Y);
-  ctx.lineTo( AV.SHOULDER_W, AV.SHOULDER_Y);
-  ctx.lineTo( AV.TORSO_BOT_W, AV.TORSO_H);
-  ctx.lineTo(-AV.TORSO_BOT_W, AV.TORSO_H);
-  ctx.closePath();
-  ctx.strokeStyle = AV.BODY;
-  ctx.lineWidth   = 5;
-  ctx.lineJoin    = 'round';
-  ctx.stroke();
-  ctx.fillStyle = AV.BODY_FILL;
-  ctx.fill();
-
-  // Shoulder line
-  ctx.beginPath();
-  ctx.moveTo(-AV.SHOULDER_W, AV.SHOULDER_Y);
-  ctx.lineTo( AV.SHOULDER_W, AV.SHOULDER_Y);
-  ctx.strokeStyle = AV.BODY;
-  ctx.lineWidth   = 5;
-  ctx.stroke();
-
-  // ── 2. NECK ───────────────────────────────────────────────────────────────
+  // ── 1. NECK ───────────────────────────────────────────────────────────────
   const neckTopX = Math.sin(f.headTilt) * 8;
-  const neckTopY = -(AV.NECK_H + AV.HEAD_H * 0.85);
-
-  ctx.beginPath();
-  ctx.moveTo(-5, AV.SHOULDER_Y);
-  ctx.lineTo(neckTopX - 5, neckTopY);
-  ctx.moveTo( 5, AV.SHOULDER_Y);
-  ctx.lineTo(neckTopX + 5, neckTopY);
-  ctx.strokeStyle = AV.BODY;
-  ctx.lineWidth = 3.5;
-  ctx.stroke();
-
-  // ── 3. HEAD ───────────────────────────────────────────────────────────────
   const headCX = neckTopX;
   const headCY = -(AV.NECK_H + AV.HEAD_H * 1.05);
 
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(neckTopX - 17, headCY + 30);
+  ctx.quadraticCurveTo(-16, -14, -28, AV.SHOULDER_Y);
+  ctx.lineTo(0, AV.SHOULDER_Y + 26);
+  ctx.lineTo(28, AV.SHOULDER_Y);
+  ctx.quadraticCurveTo(16, -14, neckTopX + 17, headCY + 30);
+  ctx.closePath();
+  ctx.fillStyle = AV.SKIN_SHADOW;
+  ctx.fill();
+
+  // ── 2. SHIRT ──────────────────────────────────────────────────────────────
+  // Runs past the bottom edge, so the figure is framed like the photos.
+  const S = AV.SHOULDER_W;
+  ctx.beginPath();
+  ctx.moveTo(-26, -7);
+  ctx.quadraticCurveTo(-S * 0.7, 0, -S, 4);
+  ctx.quadraticCurveTo(-S - 13, 10, -S - 8, 40);
+  ctx.quadraticCurveTo(-S + 12, 110, -S + 6, 260);
+  ctx.lineTo(S - 6, 260);
+  ctx.quadraticCurveTo(S - 12, 110, S + 8, 40);
+  ctx.quadraticCurveTo(S + 13, 10, S, 4);
+  ctx.quadraticCurveTo(S * 0.7, 0, 26, -7);
+  ctx.quadraticCurveTo(0, 46, -26, -7);
+  ctx.closePath();
+  ctx.fillStyle = AV.BODY_FILL;
+  ctx.fill();
+  ctx.strokeStyle = AV.BODY;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // ── 3. HEAD ───────────────────────────────────────────────────────────────
   ctx.save();
   ctx.translate(headCX, headCY);
   ctx.rotate(f.headTilt);
 
-  // Head oval with subtle gradient
-  ctx.beginPath();
-  ctx.ellipse(0, 0, AV.HEAD_W, AV.HEAD_H, 0, 0, Math.PI * 2);
-  ctx.strokeStyle = AV.FACE_LINE;
-  ctx.lineWidth   = 4;
-  ctx.stroke();
+  // Ears
+  ctx.fillStyle = AV.SKIN_SHADOW;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(side * (AV.HEAD_W + 1), 2, 7, 13, side * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  const headGrad = ctx.createRadialGradient(-10, -15, 5, 0, 0, AV.HEAD_H);
-  headGrad.addColorStop(0, AV.SKIN_LIGHT);
-  headGrad.addColorStop(1, AV.SKIN);
-  ctx.fillStyle = headGrad;
+  // Short hair, then the face over it
+  ctx.beginPath();
+  ctx.ellipse(0, -10, AV.HEAD_W + 3, AV.HEAD_H - 6, 0, Math.PI * 0.98, Math.PI * 2.02);
+  ctx.closePath();
+  ctx.fillStyle = AV.HAIR;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(-AV.HEAD_W, -18);
+  ctx.bezierCurveTo(-AV.HEAD_W + 2, -58, AV.HEAD_W - 2, -58, AV.HEAD_W, -18);
+  ctx.bezierCurveTo(AV.HEAD_W + 1, 26, 26, AV.HEAD_H - 4, 0, AV.HEAD_H - 4);
+  ctx.bezierCurveTo(-26, AV.HEAD_H - 4, -AV.HEAD_W - 1, 26, -AV.HEAD_W, -18);
+  ctx.closePath();
+  ctx.fillStyle = AV.SKIN;
   ctx.fill();
 
   drawFace(ctx, f, timeNow);
@@ -2578,6 +2567,30 @@ function drawFace(ctx: CanvasRenderingContext2D, f: FaceExpression, timeNow: num
   }
 }
 
+/** A limb that narrows from one end to the other. */
+function taper(
+  ctx: CanvasRenderingContext2D,
+  x1: number, y1: number, r1: number,
+  x2: number, y2: number, r2: number,
+  color: string,
+  end: 'round' | 'butt' = 'round',
+  inset = 0
+): void {
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  const nx = -Math.sin(a);
+  const ny = Math.cos(a);
+  const ex = x2 - Math.cos(a) * inset;
+  const ey = y2 - Math.sin(a) * inset;
+  ctx.beginPath();
+  ctx.arc(x1, y1, r1, a + Math.PI / 2, a - Math.PI / 2);
+  ctx.lineTo(ex - nx * r2, ey - ny * r2);
+  if (end === 'round') ctx.arc(ex, ey, r2, a - Math.PI / 2, a + Math.PI / 2);
+  else ctx.lineTo(ex + nx * r2, ey + ny * r2);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
 function drawArm(
   ctx: CanvasRenderingContext2D,
   sx: number, sy: number,
@@ -2585,73 +2598,28 @@ function drawArm(
   isRight: boolean,
   arrowDef: MovementArrow | null | undefined
 ): void {
-  const boneColor = isRight ? AV.BONE_R : AV.BONE_L;
-  const boneHighlight = isRight ? AV.BONE_R_HL : AV.BONE_L_HL;
   const { elbowX, elbowY, wristX, wristY, handAngle } = computeArmFK(sx, sy, armPose, isRight);
 
-  // ── Upper Arm (tapered capsule with highlight) ───────────────────────────
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.lineTo(elbowX, elbowY);
-  ctx.strokeStyle = boneColor;
-  ctx.lineWidth   = 11;
-  ctx.lineCap     = 'round';
-  ctx.stroke();
+  // ── Bare arm, drawn once as an edge and once as skin ──────────────────────
+  const arm = (color: string, extra: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy + 12);
+    ctx.lineTo(elbowX, elbowY);
+    ctx.lineWidth = 19 + extra;
+    ctx.stroke();
+    taper(ctx, elbowX, elbowY, 9.5 + extra / 2, wristX, wristY, 7 + extra / 2, color);
+  };
+  arm(AV.SKIN_EDGE, 3);
+  arm(AV.SKIN, 0);
 
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.lineTo(elbowX, elbowY);
-  ctx.strokeStyle = boneHighlight;
-  ctx.lineWidth   = 3;
-  ctx.lineCap     = 'round';
-  ctx.stroke();
-
-  // Shoulder Joint
-  ctx.beginPath();
-  ctx.arc(sx, sy, 8, 0, Math.PI * 2);
-  ctx.fillStyle = AV.JOINT;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(sx - 1.5, sy - 1.5, 3, 0, Math.PI * 2);
-  ctx.fillStyle = AV.JOINT_W;
-  ctx.fill();
-
-  // Elbow Joint
-  ctx.beginPath();
-  ctx.arc(elbowX, elbowY, 6.5, 0, Math.PI * 2);
-  ctx.fillStyle = AV.JOINT;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(elbowX - 1.2, elbowY - 1.2, 2.5, 0, Math.PI * 2);
-  ctx.fillStyle = AV.JOINT_W;
-  ctx.fill();
-
-  // ── Forearm (tapered capsule) ───────────────────────────────────────────
-  ctx.beginPath();
-  ctx.moveTo(elbowX, elbowY);
-  ctx.lineTo(wristX, wristY);
-  ctx.strokeStyle = boneColor;
-  ctx.lineWidth   = 9;
-  ctx.lineCap     = 'round';
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(elbowX, elbowY);
-  ctx.lineTo(wristX, wristY);
-  ctx.strokeStyle = boneHighlight;
-  ctx.lineWidth   = 2.5;
-  ctx.lineCap     = 'round';
-  ctx.stroke();
-
-  // Wrist Joint
-  ctx.beginPath();
-  ctx.arc(wristX, wristY, 5.5, 0, Math.PI * 2);
-  ctx.fillStyle = AV.JOINT;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(wristX - 1, wristY - 1, 2, 0, Math.PI * 2);
-  ctx.fillStyle = AV.JOINT_W;
-  ctx.fill();
+  // ── Short sleeve ──────────────────────────────────────────────────────────
+  const cuffX = sx + (elbowX - sx) * 0.52;
+  const cuffY = sy + 12 + (elbowY - sy - 12) * 0.52;
+  taper(ctx, sx, sy + 12, 15.5, cuffX, cuffY, 15.5, AV.BODY, 'butt');
+  taper(ctx, sx, sy + 12, 13, cuffX, cuffY, 13, AV.BODY_FILL, 'butt', 2.5);
 
   // ── Hand + Fingers ────────────────────────────────────────────────────────
   drawHand(ctx, wristX, wristY, armPose.hand, isRight, handAngle);
@@ -2663,8 +2631,6 @@ function drawArm(
 }
 
 // ─── Hand & Finger Geometry ────────────────────────────────────────────────────
-
-const FINGER_COLORS = [AV.THUMB_C, AV.INDEX_C, AV.MIDDLE_C, AV.RING_C, AV.PINKY_C];
 
 const FINGER_SEGS: [number, number, number][] = [
   [18, 14, 10],  // thumb
@@ -2694,25 +2660,17 @@ function drawHand(
   const palmCX = wx + fwdX * 9;
   const palmCY = wy + fwdY * 9;
 
-  // Draw contoured palm with skin gradient
+  // Palm
   ctx.save();
   ctx.translate(palmCX, palmCY);
   ctx.rotate(handAngle + (isRight ? 0 : Math.PI));
 
   ctx.beginPath();
-  ctx.roundRect(-PALM_W * 0.8, -PALM_H * 0.28, PALM_W * 1.6, PALM_H, 6);
+  ctx.roundRect(-18, -13, 37, 26, 9);
   ctx.fillStyle = AV.SKIN;
-  ctx.strokeStyle = AV.BODY;
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = AV.SKIN_EDGE;
+  ctx.lineWidth = 1.8;
   ctx.fill();
-  ctx.stroke();
-
-  // Subtle knuckle line across palm
-  ctx.beginPath();
-  ctx.moveTo(-PALM_W * 0.6, PALM_H * 0.35);
-  ctx.lineTo(PALM_W * 0.6, PALM_H * 0.35);
-  ctx.strokeStyle = AV.SKIN_SHADOW;
-  ctx.lineWidth = 1.2;
   ctx.stroke();
 
   ctx.restore();
@@ -2721,15 +2679,14 @@ function drawHand(
   const fingerPoses = [hand.thumb, hand.index, hand.middle, hand.ring, hand.pinky];
 
   fingerPoses.forEach((fpose, fi) => {
-    const color = FINGER_COLORS[fi];
     const segs  = FINGER_SEGS[fi];
     const spread = FINGER_SPREAD[fi] * PALM_W;
 
     let baseX: number, baseY: number;
     if (fi === 0) {
       const thumbSide = isRight ? -1 : 1;
-      baseX = palmCX + latX * PALM_W * thumbSide * 0.72 + fwdX * 5;
-      baseY = palmCY + latY * PALM_W * thumbSide * 0.72 + fwdY * 5;
+      baseX = palmCX + latX * PALM_W * thumbSide * 0.46 + fwdX * 5;
+      baseY = palmCY + latY * PALM_W * thumbSide * 0.46 + fwdY * 5;
     } else {
       baseX = palmCX + latX * spread + fwdX * PALM_H * 0.72;
       baseY = palmCY + latY * spread + fwdY * PALM_H * 0.72;
@@ -2742,36 +2699,29 @@ function drawHand(
       ? handAngle + (isRight ? -Math.PI / 4 : Math.PI / 4)
       : handAngle;
 
+    const joints: [number, number][] = [[curX, curY]];
     for (let seg = 0; seg < 3; seg++) {
-      const curl = fpose[seg];
-      curAngle = curAngle + curl * (isRight ? 0.65 : -0.65);
+      curAngle += fpose[seg] * (isRight ? 0.65 : -0.65);
+      curX += Math.cos(curAngle) * segs[seg];
+      curY += Math.sin(curAngle) * segs[seg];
+      joints.push([curX, curY]);
+    }
 
-      const segLen = segs[seg];
-      const endX = curX + Math.cos(curAngle) * segLen;
-      const endY = curY + Math.sin(curAngle) * segLen;
-
-      // Segment bone with rounded cap
+    // An edge around each finger keeps them apart when they overlap.
+    const width = fi === 0 ? 8.5 : 7;
+    for (const [color, w] of [[AV.SKIN_EDGE, width + 2.4], [AV.SKIN, width]] as const) {
       ctx.beginPath();
-      ctx.moveTo(curX, curY);
-      ctx.lineTo(endX, endY);
+      joints.forEach(([x, y]) => ctx.lineTo(x, y));
       ctx.strokeStyle = color;
-      ctx.lineWidth   = fi === 0 ? 5 - seg * 0.7 : 4.2 - seg * 0.6;
-      ctx.lineCap     = 'round';
+      ctx.lineWidth = w;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.stroke();
-
-      // Knuckle Joint Dot
-      ctx.beginPath();
-      ctx.arc(endX, endY, fi === 0 ? 3.2 - seg * 0.4 : 2.6 - seg * 0.3, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-
-      curX = endX;
-      curY = endY;
     }
   });
 }
 
-// ─── Glowing Movement Direction Arrows ─────────────────────────────────────────
+// ─── Movement Direction Arrows ─────────────────────────────────────────
 
 function drawMovementArrow(
   ctx: CanvasRenderingContext2D,
