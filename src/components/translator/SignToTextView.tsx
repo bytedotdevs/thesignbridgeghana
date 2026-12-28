@@ -13,6 +13,7 @@ import { useFavorites } from '../../context/FavoritesContext';
 import { SignPhoto } from '../common/SignPhoto';
 import { SignDetector, detectorMegabytes, type DetectorFrame } from '../../services/signDetector';
 import type { Point } from '../../services/signMatcher';
+import { findNewVersion } from '../../updates';
 import { GSLSearchIndexItem } from '../../types/dictionary';
 
 type Status = 'off' | 'starting' | 'loading' | 'on';
@@ -60,11 +61,12 @@ export const SignToTextView: React.FC = () => {
   const streamRef = useRef<MediaStream | null>(null);
   const frameRef = useRef<DetectorFrame | null>(null);
   const attemptRef = useRef(0);
+  const cardRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<SignDetector | null>(null);
 
   const [status, setStatus] = useState<Status>('off');
   const [progress, setProgress] = useState(0);
-  const [megabytes, setMegabytes] = useState<number | null>(null);
+  const [outdated, setOutdated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [facing, setFacing] = useState<Facing>('user');
   const [handsInView, setHandsInView] = useState(false);
@@ -132,10 +134,6 @@ export const SignToTextView: React.FC = () => {
     if (detectorRef.current) detectorRef.current.threshold = threshold;
   }, [threshold]);
 
-  useEffect(() => {
-    detectorMegabytes().then(setMegabytes).catch(() => undefined);
-  }, []);
-
   const start = async (camera: Facing) => {
     stop();
     const attempt = attemptRef.current;
@@ -167,6 +165,9 @@ export const SignToTextView: React.FC = () => {
     if (stale()) return;
     setStatus('loading');
     setProgress(0);
+    // Bring the picture and its buttons on screen together, above the floating bar.
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    cardRef.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
 
     try {
       await detectorRef.current?.start(video, (fraction) =>
@@ -178,6 +179,10 @@ export const SignToTextView: React.FC = () => {
       console.error('Sign detection did not start:', err);
       stop();
       setError('The sign detector did not load. Check your connection and try again.');
+      if (await findNewVersion()) {
+        setOutdated(true);
+        setError('SignBridge has a new version. Reload the page to use the camera.');
+      }
     }
   };
 
@@ -233,7 +238,7 @@ export const SignToTextView: React.FC = () => {
         often guesses wrong. Check each guess, and do not rely on it for anything important.
       </p>
 
-      <div className="card">
+      <div className="card" ref={cardRef}>
         <div className="camera on-dark">
           <video ref={videoRef} playsInline muted aria-hidden />
           <canvas
@@ -252,17 +257,21 @@ export const SignToTextView: React.FC = () => {
                 <p className="lede">
                   Sit in good light with your hands and face in view. Video never leaves this
                   device.
-                  {megabytes && ` The first time, this downloads a ${megabytes} MB sign detector.`}
+                  {` The first time, this downloads a ${detectorMegabytes} MB sign detector.`}
                 </p>
               )}
               <button
                 type="button"
                 className="btn btn-lime"
                 disabled={status === 'starting'}
-                onClick={() => start(facing)}
+                onClick={() => (outdated ? window.location.reload() : start(facing))}
               >
                 <Camera size={20} aria-hidden />
-                {status === 'starting' ? 'Opening the camera' : 'Start the camera'}
+                {outdated
+                  ? 'Reload the page'
+                  : status === 'starting'
+                    ? 'Opening the camera'
+                    : 'Start the camera'}
               </button>
             </div>
           )}
@@ -290,7 +299,8 @@ export const SignToTextView: React.FC = () => {
               </button>
               <button type="button" className="btn btn-small" onClick={switchCamera}>
                 <SwitchCamera size={18} aria-hidden />
-                Other camera
+                <span className="wide-only">Other camera</span>
+                <span className="phone-only">Flip</span>
               </button>
               <button type="button" className="btn btn-small btn-solid" onClick={stop}>
                 <CameraOff size={18} aria-hidden />

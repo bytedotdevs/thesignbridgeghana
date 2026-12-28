@@ -232,4 +232,4 @@ Please read [`docs/COLLAB.md`](docs/COLLAB.md) before submitting code, animation
 
 This project is open-source software licensed under the [MIT License](LICENSE).
 
-The camera uses the [YOLO11n-pose](https://github.com/ultralytics/ultralytics) model from Ultralytics (`public/detector/yolo11n-pose.onnx`), which is licensed under [AGPL-3.0](https://ultralytics.com/license), not MIT. It is exported at 416 × 416 with its weights stored in half precision. The camera also uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) models (Apache 2.0) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
+The camera uses the [YOLO11n-pose](https://github.com/ultralytics/ultralytics) model from Ultralytics (`models/yolo11n-pose.onnx`), which is licensed under [AGPL-3.0](https://ultralytics.com/license), not MIT. It is exported at 416 × 416 with its weights stored in half precision. The camera also uses [MediaPipe](https://github.com/google-ai-edge/mediapipe) models (Apache 2.0) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).

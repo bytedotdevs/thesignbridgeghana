@@ -51,7 +51,7 @@ def load(image: str) -> np.ndarray:
 def start_worker() -> None:
     global landmarker
     cv2.setNumThreads(1)
-    model = str(PUBLIC / "detector" / "hand_landmarker.task")
+    model = str(PUBLIC.parent / "models" / "hand_landmarker.task")
     landmarker = vision.HandLandmarker.create_from_options(
         vision.HandLandmarkerOptions(
             base_options=BaseOptions(model_asset_path=model),

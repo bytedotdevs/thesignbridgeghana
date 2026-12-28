@@ -41,7 +41,7 @@ headwords narrow to 75% width instead of shrinking or breaking.
 - **Ribbon** (`Ribbon.tsx`): one lime line behind the home screen. Home only.
 - **Floating bar** (`AppHeader.tsx`): Home, Dictionary, Translate and Saved. The
   lime circle slides to the current page and each icon has its name below. Other pages sit in the top links, or
-  in the menu on a phone. 
+  in the menu on a phone, which is white.
 
 ## Motion
 

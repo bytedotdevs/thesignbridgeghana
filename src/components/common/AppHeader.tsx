@@ -64,7 +64,7 @@ export const AppHeader: React.FC = () => {
       </header>
 
       {menuOpen && (
-        <nav id="menu" className="menu on-lime" aria-label="All pages">
+        <nav id="menu" className="menu" aria-label="All pages">
           {[...MAIN, ...MORE].map((link) => (
             <NavLink key={link.to} to={link.to} onClick={() => setMenuOpen(false)}>
               {link.label}

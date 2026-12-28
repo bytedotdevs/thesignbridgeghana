@@ -9,6 +9,7 @@ import { ToastContainer } from './components/common/Toast';
 import { PWAInstallPrompt } from './components/common/PWAInstallPrompt';
 import { PagePlaceholder } from './components/common/LoadState';
 import { HomePage } from './pages/HomePage';
+import { reloadIfUpdated } from './updates';
 import { usePageTitle } from './utils/usePageTitle';
 
 const PAGES = {
@@ -71,6 +72,7 @@ const AppContent: React.FC = () => {
       firstRender.current = false;
       return;
     }
+    reloadIfUpdated();
     if (navigationType !== 'POP') window.scrollTo(0, 0);
     mainRef.current?.focus({ preventScroll: true });
   }, [pathname, navigationType]);
