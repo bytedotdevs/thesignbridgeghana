@@ -4,6 +4,7 @@ import {
   GSLDeafSchool,
   GSLManifest,
 } from '../types/dictionary';
+import type { FigureData } from './signingFigure';
 
 const cache = new Map<string, Promise<unknown>>();
 
@@ -25,5 +26,7 @@ export const dictionaryService = {
   getManifest: () => load<GSLManifest>('manifest.json'),
   getSearchIndex: () => load<GSLSearchIndexItem[]>('index.json'),
   getCategories: () => load<GSLCategory[]>('categories.json'),
+  /** How the signing figure makes each sign. */
+  getFigures: () => load<FigureData>('figures.json'),
   getDeafSchools: () => load<GSLDeafSchool[]>('schools.json'),
 };

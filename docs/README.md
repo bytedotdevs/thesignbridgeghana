@@ -138,7 +138,7 @@ The Translation Studio (`/translate`) consists of three production subsystems:
 
 ### 2. Text/Voice → Sign (2D Skeletal Avatar Engine)
 - **Component**: [`src/components/translator/TextToSignAvatar.tsx`](src/components/translator/TextToSignAvatar.tsx)
-- **Service**: [`src/services/avatarSigningService.ts`](src/services/avatarSigningService.ts)
+- **Service**: [`src/services/signingFigure.ts`](src/services/signingFigure.ts)
 - **2D Canvas Skeletal Animation Engine**:
   - High-performance HTML5 Canvas 2D engine rendering human skeletal figure (head, neck, torso, articulated arms, hands). No legs, Rylo-inspired light theme.
   - Full finger articulation with all 5 fingers and 3 anatomical segments (MCP, PIP, DIP) color-coded for visual clarity.
@@ -263,7 +263,7 @@ thesignbridge/
     ├── pages/                 # Home, Dictionary, VocabularyDetail, Categories,
     │                          # Alphabet, Numerals, Schools, Favorites, Translator, About
     ├── services/
-    │   ├── avatarSigningService.ts      # Three.js 3D avatar rig & pose interpolator
+    │   ├── signingFigure.ts      # Three.js 3D avatar rig & pose interpolator
     │   ├── signDetector.ts # Finds signer and hands, matches photos
     │   ├── searchService.ts             # MiniSearch client indexing
     │   ├── dictionaryService.ts         # Data loader & vocabulary cache

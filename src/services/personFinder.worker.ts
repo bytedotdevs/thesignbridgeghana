@@ -1,5 +1,6 @@
 /**
- * Finds people in a picture with YOLO11n from Ultralytics, away from the page so
+ * Finds people in a picture and their shoulders, arms and face with YOLO11n-pose
+ * from Ultralytics, away from the page so
  * it never makes the camera stutter. The model's licence is AGPL-3.0.
  */
 
@@ -12,10 +13,13 @@ export interface PersonBox {
   x2: number;
   y2: number;
   score: number;
+  /** 17 body points as x, y and score, starting with the nose, eyes, ears and shoulders. */
+  body: [number, number, number][];
 }
 
 const SIZE = 416;
 const MIN_SCORE = 0.4;
+const BODY_POINTS = 17;
 
 let session: Promise<ort.InferenceSession> | null = null;
 const canvas = new OffscreenCanvas(SIZE, SIZE);
@@ -48,8 +52,8 @@ async function findPeople(yolo: ort.InferenceSession, picture: ImageBitmap): Pro
   const output = result[yolo.outputNames[0]];
   const out = output.data as Float32Array;
 
-  // One column per candidate. The rows are centre x and y, width, height, then a
-  // score for each of 80 kinds of object, with person first.
+  // One column per candidate. The rows are centre x and y, width, height, how sure
+  // it is of a person, then x, y and score for each body point.
   const count = output.dims[2];
   const width = picture.width * scale;
   const height = picture.height * scale;
@@ -67,6 +71,11 @@ async function findPeople(yolo: ort.InferenceSession, picture: ImageBitmap): Pro
       x2: Math.min(1, cx + w / 2),
       y2: Math.min(1, cy + h / 2),
       score,
+      body: Array.from({ length: BODY_POINTS }, (_, p): [number, number, number] => [
+        out[count * (5 + p * 3) + i] / width,
+        out[count * (6 + p * 3) + i] / height,
+        out[count * (7 + p * 3) + i],
+      ]),
     });
   }
   return people;

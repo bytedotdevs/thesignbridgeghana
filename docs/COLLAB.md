@@ -111,7 +111,7 @@ All pages are located under [`src/pages/`](file:///c:/Users/Theo-Kyei/Desktop/th
 
 All services are located under [`src/services/`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services):
 
-1. [`avatarSigningService.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/avatarSigningService.ts):
+1. [`signingFigure.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/signingFigure.ts):
    - **Role**: 2D Canvas skeletal avatar engine (no Three.js dependency).
    - Provides `AvatarRig` (canvas + ctx), `SignPose2D`, `FingerPose`, `FaceExpression`, `ArmPose`, `MovementArrow` types.
    - `buildAvatarRig(canvas)` sets up the 2D render surface.
@@ -122,10 +122,7 @@ All services are located under [`src/services/`](file:///c:/Users/Theo-Kyei/Desk
    - `MovementArrow` support with straight, arc, and circular arrow paths indicating hand movement direction as shown in the dictionary.
 
 2. `signDetector.ts`, `signMatcher.ts` and `personFinder.worker.ts`:
-   - YOLO11n finds the signer in a worker (`personFinder.worker.ts`) so the picture can be cropped to them.
-   - MediaPipe hand and face models find the 21 points of each hand and where the face is.
-   - `signMatcher.ts` compares hand shape, the distance between the hands and their place beside the face with the poses read from 1,491 of the 1,514 dictionary photos (`hand-poses.json`).
-   - Photos hold no movement, so signs that differ only in movement cannot be told apart. The page offers the closest sign and three others.
+   - See "Translation Studio Architecture" in the main `README.md`.
 
 3. [`searchService.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/searchService.ts):
    - **Role**: High-speed, client-side full-text search.
@@ -229,7 +226,7 @@ All services are located under [`src/services/`](file:///c:/Users/Theo-Kyei/Desk
 
 ### System 4: 2D Canvas Skeletal Avatar Signing Engine
 
-- **Location**: [`src/services/avatarSigningService.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/avatarSigningService.ts), [`vocabularySuggestionService.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/vocabularySuggestionService.ts), and [`TextToSignAvatar.tsx`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/components/translator/TextToSignAvatar.tsx).
+- **Location**: [`src/services/signingFigure.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/signingFigure.ts), [`vocabularySuggestionService.ts`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/services/vocabularySuggestionService.ts), and [`TextToSignAvatar.tsx`](file:///c:/Users/Theo-Kyei/Desktop/thesignbridge/src/components/translator/TextToSignAvatar.tsx).
 - **Core Engine**: HTML5 Canvas 2D API — pure hardware-accelerated canvas rendering with zero external 3D runtime overhead.
 - **Coordinate System**: Avatar-local, centered at shoulder midpoint. Right arm (avatar perspective) is on **screen left** at x=-75. Left arm at x=+75. Y increases downward.
 - **2-Bone Inverse Kinematics (IK) & Forward Kinematics Engine**:
@@ -414,7 +411,7 @@ thesignbridge/
     │   └── AboutPage.tsx                   # Historical context & institutional citations
     │
     ├── services/                           # Pure business logic & API services
-    │   ├── avatarSigningService.ts         # Three.js rig, pose interpolator, TTS
+    │   ├── signingFigure.ts         # Three.js rig, pose interpolator, TTS
     │   ├── signDetector.ts                 # Camera: finds signer and hands, matches photos
     │   ├── searchService.ts                # MiniSearch full-text indexing
     │   ├── dictionaryService.ts            # Partitioned JSON loader
@@ -512,7 +509,7 @@ If you are joining as a collaborator, here are high-impact areas where contribut
 - **Continuous Gesture Segmentation**: Implement continuous dynamic time warping (DTW) to better isolate word boundaries during fast signing.
 
 ### 2. 3D Graphics & Avatar Realism
-- **Skinned GLTF/GLB Avatar**: Replace the procedural primitive rig in `avatarSigningService.ts` with a fully rigged 3D character mesh (e.g. created in Blender / Ready Player Me).
+- **Skinned GLTF/GLB Avatar**: Replace the procedural primitive rig in `signingFigure.ts` with a fully rigged 3D character mesh (e.g. created in Blender / Ready Player Me).
 - **Hand Armature Detail**: Add individual finger bone rotations (metacarpals and phalanges) for precise manual fingerspelling and subtle handshape distinctions.
 - **Facial Non-Manual Markers (NMM)**: Sign language grammar heavily relies on eyebrow movement, mouth morphemes, and head tilts. Adding morph target blendshapes to the avatar will dramatically improve linguistic authenticity.
 

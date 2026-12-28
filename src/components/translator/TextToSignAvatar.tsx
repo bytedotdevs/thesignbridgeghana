@@ -3,7 +3,7 @@
  *
  * Looks up each word in the dictionary, then a drawn figure signs the words in
  * order beside their photos. Words that are not in the book are fingerspelled.
- * The figure only approximates the signs, so the photo is always shown too.
+ * The figure copies the photos but not perfectly, so the photo is always shown too.
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -13,24 +13,24 @@ import { useDictionary } from '../../context/DictionaryContext';
 import { Fingerspell, handSize, handSrc, hasHand } from '../common/Fingerspell';
 import { SignPhoto } from '../common/SignPhoto';
 import {
-  buildAvatarRig,
-  applyPoseToRig,
   buildSignSequence,
-  interpolatePose,
+  drawFigure,
   speakWord,
-  NEUTRAL_POSE,
-} from '../../services/avatarSigningService';
-import type { AvatarRig, SignSequence, SignPose2D } from '../../services/avatarSigningService';
+  RESTING_POSE,
+} from '../../services/signingFigure';
+import type { FigureData, FigurePose, SignSequence } from '../../services/signingFigure';
+import { dictionaryService } from '../../services/dictionaryService';
 import {
   resolveSentenceVocabularies,
   parseNumberInput,
   type VocabularySuggestion,
 } from '../../services/vocabularySuggestionService';
 
-const getNeutralPose = () => NEUTRAL_POSE;
-
 /** Shortest time a photo stays up at normal speed, long enough to copy it. */
 const MIN_WORD_MS = 2400;
+
+/** The photos still work when the figure's poses do not load. */
+const NO_FIGURES: FigureData = { signs: [], hands: {} };
 
 const SAMPLE_SENTENCES = [
   'Hello welcome friend',
@@ -43,10 +43,9 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
   const { searchIndex } = useDictionary();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const playerRef = useRef<HTMLDivElement>(null);
-  const rigRef = useRef<AvatarRig | null>(null);
   const rafRef = useRef<number | null>(null);
   const recognitionRef = useRef<any>(null);
-  const currentPoseRef = useRef<SignPose2D>(getNeutralPose());
+  const currentPoseRef = useRef<FigurePose>(RESTING_POSE);
 
   const [inputText, setInputText] = useState(initialText || SAMPLE_SENTENCES[0]);
   const [signSequences, setSignSequences] = useState<SignSequence[]>([]);
@@ -62,6 +61,15 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
     speedRef.current = playbackSpeed;
   }, [playbackSpeed]);
 
+  const [figures, setFigures] = useState<FigureData | null>(null);
+  const [figuresFailed, setFiguresFailed] = useState(false);
+  useEffect(() => {
+    dictionaryService
+      .getFigures()
+      .then(setFigures)
+      .catch(() => setFiguresFailed(true));
+  }, []);
+
   const [typoAlerts, setTypoAlerts] = useState<{ original: string; resolved: string }[]>([]);
   const [closeSuggestions, setCloseSuggestions] = useState<VocabularySuggestion[]>([]);
 
@@ -69,8 +77,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
   const playStateRef = useRef({
     isPlaying: false,
     sequenceIdx: 0,
-    frameIdx: 0,
-    frameProgress: 0,
+    elapsed: 0,
     lastTime: 0,
   });
   const signSequencesRef = useRef<SignSequence[]>([]);
@@ -97,27 +104,14 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
       canvas.style.height = `${h}px`;
       canvas.width = Math.round(w * density);
       canvas.height = Math.round(h * density);
-
-      // Rebuild rig with new dimensions
-      const rig = buildAvatarRig(canvas);
-      rigRef.current = rig;
-      applyPoseToRig(rig, currentPoseRef.current || getNeutralPose());
+      drawFigure(canvas, currentPoseRef.current);
     };
 
     updateSize();
 
-    // Idle breathing & blinking animation that respects the current held sign pose
-    let t = 0;
+    // Breathing and blinking while a pose is held
     const idle = () => {
-      if (!playStateRef.current.isPlaying && rigRef.current) {
-        t += 0.016;
-        const basePose = currentPoseRef.current || getNeutralPose();
-        const breathPose: SignPose2D = {
-          ...basePose,
-          torsoBend: (basePose.torsoBend || 0) + Math.sin(t * 0.8) * 0.008,
-        };
-        applyPoseToRig(rigRef.current, breathPose);
-      }
+      if (!playStateRef.current.isPlaying) drawFigure(canvas, currentPoseRef.current);
       rafRef.current = requestAnimationFrame(idle);
     };
     idle();
@@ -128,7 +122,6 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
     return () => {
       ro.disconnect();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rigRef.current = null;
     };
   }, [showFigure]);
 
@@ -151,7 +144,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
   // ── Compose Sign Sequence from Text (Typo & Context Aware) ──────────────
   const composeSequence = useCallback(
     (text: string) => {
-      if (!searchIndex.length) return;
+      if (!searchIndex.length || (!figures && !figuresFailed)) return;
       const { words: resolvedWords, allSuggestions } = resolveSentenceVocabularies(text, searchIndex);
 
       const detectedTypos = resolvedWords
@@ -165,7 +158,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
       setCloseSuggestions(allSuggestions);
 
       const sequences: SignSequence[] = resolvedWords.map((rw) => {
-        return buildSignSequence(rw.original, rw.resolved, searchIndex);
+        return buildSignSequence(rw.original, rw.resolved, searchIndex, figures ?? NO_FIGURES);
       });
 
       setSignSequences(sequences);
@@ -175,19 +168,14 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
       playStateRef.current = {
         isPlaying: false,
         sequenceIdx: 0,
-        frameIdx: 0,
-        frameProgress: 0,
+        elapsed: 0,
         lastTime: 0,
       };
 
-      // Set initial preview pose to frame 1 of first word (the sign itself)
-      const previewPose = sequences[0]?.frames[1]?.pose || sequences[0]?.frames[0]?.pose || getNeutralPose();
-      currentPoseRef.current = previewPose;
-      if (rigRef.current) {
-        applyPoseToRig(rigRef.current, previewPose);
-      }
+      // Wait in the first word's sign
+      currentPoseRef.current = sequences[0]?.preview ?? RESTING_POSE;
     },
-    [searchIndex]
+    [searchIndex, figures, figuresFailed]
   );
 
   // Auto-compose on mount when dictionary is ready
@@ -195,7 +183,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
     if (searchIndex.length > 0) {
       composeSequence(inputText);
     }
-  }, [searchIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchIndex, figures, figuresFailed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Play Animation Loop ──────────────────────────────────────────────────
   const playAnimation = useCallback(() => {
@@ -205,62 +193,36 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
 
     const animate = (now: number) => {
       if (!ps.isPlaying) return;
-      const rig = rigRef.current;
       const seqs = signSequencesRef.current;
-      const length = seqs[ps.sequenceIdx]?.duration ?? MIN_WORD_MS;
-      const pace = Math.min(1, length / MIN_WORD_MS);
-      const dt = (now - ps.lastTime) * (speedRef.current || 1.0) * pace;
-      ps.lastTime = now;
+      const seq = seqs[ps.sequenceIdx];
 
-      if (!seqs.length || ps.sequenceIdx >= seqs.length) {
+      if (!seq) {
         ps.isPlaying = false;
         // Rewind, so Play starts the sentence again.
         ps.sequenceIdx = 0;
-        ps.frameIdx = 0;
-        ps.frameProgress = 0;
+        ps.elapsed = 0;
         setIsPlaying(false);
         setCurrentWordIdx(0);
-        // Return to neutral pose when finished
-        currentPoseRef.current = getNeutralPose();
-        if (rig) applyPoseToRig(rig, getNeutralPose());
+        currentPoseRef.current = seqs[0]?.preview ?? RESTING_POSE;
         return;
       }
 
-      const seq = seqs[ps.sequenceIdx];
-      const frames = seq.frames;
+      const pace = Math.min(1, seq.duration / MIN_WORD_MS);
+      ps.elapsed += (now - ps.lastTime) * (speedRef.current || 1.0) * pace;
+      ps.lastTime = now;
 
-      if (ps.frameIdx >= frames.length) {
-        // Move to next word
+      if (ps.elapsed >= seq.duration) {
         ps.sequenceIdx++;
-        ps.frameIdx = 0;
-        ps.frameProgress = 0;
-        setCurrentWordIdx(ps.sequenceIdx);
-
-        const nextSeq = seqs[ps.sequenceIdx];
-        if (nextSeq && ttsEnabled) {
-          speakWord(nextSeq.word);
+        ps.elapsed = 0;
+        const next = seqs[ps.sequenceIdx];
+        if (next) {
+          setCurrentWordIdx(ps.sequenceIdx);
+          if (ttsEnabled) speakWord(next.word);
         }
-        requestAnimationFrame(animate);
-        return;
+      } else {
+        currentPoseRef.current = seq.poseAt(ps.elapsed);
+        if (canvasRef.current) drawFigure(canvasRef.current, currentPoseRef.current);
       }
-
-      const frame = frames[ps.frameIdx];
-      ps.frameProgress += dt;
-
-      if (ps.frameProgress >= frame.duration) {
-        ps.frameIdx++;
-        ps.frameProgress = 0;
-        requestAnimationFrame(animate);
-        return;
-      }
-
-      // Interpolate between current and next frame
-      const nextFrame = frames[Math.min(ps.frameIdx + 1, frames.length - 1)];
-      const t = Math.min(ps.frameProgress / frame.duration, 1);
-      const easedT = easeInOutCubic(t);
-      const interpolated = interpolatePose(frame.pose, nextFrame.pose, easedT);
-      currentPoseRef.current = interpolated;
-      if (rig) applyPoseToRig(rig, interpolated);
 
       requestAnimationFrame(animate);
     };
@@ -285,24 +247,18 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
   };
 
   const handleRestart = () => {
-    playStateRef.current = { isPlaying: false, sequenceIdx: 0, frameIdx: 0, frameProgress: 0, lastTime: 0 };
+    playStateRef.current = { isPlaying: false, sequenceIdx: 0, elapsed: 0, lastTime: 0 };
     setIsPlaying(false);
     setCurrentWordIdx(0);
     window.speechSynthesis?.cancel();
-    currentPoseRef.current = getNeutralPose();
-    if (rigRef.current) applyPoseToRig(rigRef.current, getNeutralPose());
+    currentPoseRef.current = signSequences[0]?.preview ?? RESTING_POSE;
   };
 
   const showWord = (index: number) => {
     setCurrentWordIdx(index);
     playStateRef.current.sequenceIdx = index;
-    playStateRef.current.frameIdx = 0;
-    playStateRef.current.frameProgress = 0;
-    const preview = signSequences[index]?.frames[1];
-    if (rigRef.current && preview) {
-      currentPoseRef.current = preview.pose;
-      applyPoseToRig(rigRef.current, preview.pose);
-    }
+    playStateRef.current.elapsed = 0;
+    currentPoseRef.current = signSequences[index]?.preview ?? RESTING_POSE;
   };
 
   // ── Speech Recognition ───────────────────────────────────────────────────
@@ -527,7 +483,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
       )}
 
       <p className="quiet prose">
-        {showFigure && 'The figure is a rough guide, so copy the photo when the two differ. '}
+        {showFigure && 'The figure copies the dictionary photos and their arrows. Follow the photo when the two differ. '}
         The signs follow the order of your words. Ghanaian Sign Language has its own grammar, so a
         deaf signer may order them differently.
       </p>
@@ -580,7 +536,3 @@ const SequenceText: React.FC<{ seq: SignSequence }> = ({ seq }) => {
   if (parseNumberInput(seq.word) !== null) return <p>Number, from the dictionary’s number pages.</p>;
   return <p>Not in the dictionary, so it is spelled by hand.</p>;
 };
-
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
