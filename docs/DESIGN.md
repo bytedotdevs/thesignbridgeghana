@@ -31,11 +31,21 @@ headwords narrow to 75% width instead of shrinking or breaking.
   opposite side. Use it for the few main choices on a page, not for lists.
 - **Card** (`.card`): white, thin border, 18px corners, no shadow. Use it for
   signs, topics and schools.
+- **Raised card** (`.school`, `.hand-card`, `.topic-card`): a white leaf with `--shadow`. Use it
+  where each card stands alone: schools,
+  letters, numbers and topics.
 - **Disc** (`.disc`): a white circle with a lime rim that holds a card's icon.
 - **Ribbon** (`Ribbon.tsx`): one lime line behind the home screen. Home only.
 - **Floating bar** (`AppHeader.tsx`): Home, Dictionary, Translate and Saved. The
-  lime circle slides to the current page. Other pages sit in the top links, or
-  in the menu on a phone. Every icon has a name for screen readers.
+  lime circle slides to the current page and each icon has its name below. Other pages sit in the top links, or
+  in the menu on a phone. 
+
+## Motion
+
+- A first visit opens with the logo's hands meeting (`index.html`, `src/intro.ts`).
+  It covers loading time, can be skipped with a tap, and never plays twice.
+- A sign's photo grows from its card into its page (`SignLink.tsx`).
+- All of it is off for people who ask for reduced motion.
 
 ## Photos
 

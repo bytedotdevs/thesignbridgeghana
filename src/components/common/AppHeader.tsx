@@ -78,7 +78,7 @@ export const AppHeader: React.FC = () => {
   );
 };
 
-const RADIUS = 28;
+const RADIUS = 32;
 const PITCH = 80;
 const BAR_WIDTH = PITCH * (MAIN.length - 1) + RADIUS * 2;
 
@@ -138,7 +138,7 @@ const TabBar: React.FC = () => {
       </svg>
       {MAIN.map(({ to, label, icon: Icon }) => (
         <NavLink key={to} to={to} end={to === '/'}>
-          <Icon size={24} strokeWidth={1.9} aria-hidden />
+          <Icon size={22} strokeWidth={1.9} aria-hidden />
           <span className="tab-label">{label}</span>
         </NavLink>
       ))}

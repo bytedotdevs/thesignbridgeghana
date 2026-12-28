@@ -64,16 +64,16 @@ const AlphabetPage: React.FC = () => {
       <div className="wrap">
         <section className="section">
           <h2 style={{ marginBottom: 28 }}>A to Z</h2>
-          <ul className="grid">
+          <ul className="hand-cards">
             {Object.entries(LETTERS).map(([letter, how]) => {
               const [width, height] = handSize(letter);
               const count = manifest?.letterCounts[letter];
               return (
-                <li key={letter} className="hand-tile card">
+                <li key={letter} className="hand-card">
                   <div className="hand-box">
                     <img src={handSrc(letter)} alt="" width={width} height={height} loading="lazy" />
                   </div>
-                  <h3 className="big">{letter}</h3>
+                  <h3>{letter}</h3>
                   <p>{how}</p>
                   {count ? (
                     <Link className="link" to={`/dictionary?letter=${letter}`}>

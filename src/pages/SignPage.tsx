@@ -74,7 +74,7 @@ const SignDetail: React.FC<{ sign: GSLSearchIndexItem }> = ({ sign }) => {
   return (
     <div className="wrap">
       <article className="sign">
-        <div className="sign-photo card">
+        <div className="sign-photo card" data-sign={sign.slug}>
           <SignPhoto sign={sign} eager />
         </div>
 

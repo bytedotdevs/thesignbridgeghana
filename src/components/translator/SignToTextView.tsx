@@ -13,6 +13,7 @@ import { useFavorites } from '../../context/FavoritesContext';
 import { SignPhoto } from '../common/SignPhoto';
 import {
   gestureRecognitionService,
+  trackerMegabytes,
   AlternativeMatch,
   DetectionBox,
   DetectingState,
@@ -68,6 +69,8 @@ export const SignToTextView: React.FC = () => {
   const attemptRef = useRef(0);
 
   const [status, setStatus] = useState<Status>('off');
+  const [progress, setProgress] = useState(0);
+  const [megabytes, setMegabytes] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [facing, setFacing] = useState<Facing>('user');
   const [detecting, setDetecting] = useState<DetectingState>('idle');
@@ -110,6 +113,10 @@ export const SignToTextView: React.FC = () => {
   }, []);
 
   useEffect(() => stop, [stop]);
+
+  useEffect(() => {
+    trackerMegabytes().then(setMegabytes).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const offResult = gestureRecognitionService.onRecognition((result) => {
@@ -168,16 +175,19 @@ export const SignToTextView: React.FC = () => {
     await video.play().catch(() => undefined);
     if (stale()) return;
     setStatus('loading');
+    setProgress(0);
 
     try {
-      await gestureRecognitionService.startFromVideo(video);
+      await gestureRecognitionService.startFromVideo(video, (fraction) =>
+        setProgress(Math.floor(fraction * 100))
+      );
       if (!stale()) setStatus('on');
     } catch (err) {
       if (stale()) return;
       console.error('Hand tracking did not start:', err);
       stop();
       setError(
-        'The hand tracker did not load. It is a 30 MB download the first time, so check your connection and try again.'
+        'The hand tracker did not load. Check your connection and try again.'
       );
     }
   };
@@ -250,6 +260,7 @@ export const SignToTextView: React.FC = () => {
                 <p className="lede">
                   Sit in good light with your hands and face in view. Video never leaves this
                   device.
+                  {megabytes && ` The first time, this downloads a ${megabytes} MB hand tracker.`}
                 </p>
               )}
               <button
@@ -268,7 +279,9 @@ export const SignToTextView: React.FC = () => {
           <div className="player-controls" style={{ background: 'var(--white)' }}>
             <p role="status">
               {status === 'loading'
-                ? 'Loading the hand tracker'
+                ? progress < 100
+                  ? `Downloading the hand tracker, ${progress}%`
+                  : 'Starting the hand tracker'
                 : detecting === 'idle'
                   ? 'Show one sign and hold it'
                   : 'Reading your hands'}
