@@ -669,61 +669,39 @@ select.field {
 .footer {
   background: var(--charcoal);
   color: var(--white);
-  padding-block: clamp(24px, 4vw, 56px) 40px;
+  padding-block: 20px;
   border-radius: var(--leaf) 0 0;
 }
 
-.footer-thanks {
-  display: grid;
-  grid-template-columns: auto minmax(0, 480px);
-  align-items: end;
+.footer .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px 32px;
-  padding-bottom: 0;
-  overflow: hidden;
+  gap: 4px 32px;
 }
 
-.footer-thanks > :first-child {
-  align-self: center;
-  padding-bottom: clamp(18px, 2.4vw, 32px);
-}
-
-.footer-thanks p {
-  margin-top: 6px;
-}
-
-.footer-main {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-  gap: 32px clamp(20px, 4vw, 64px);
-  padding-block: clamp(32px, 5vw, 64px) clamp(24px, 3vw, 40px);
-}
-
-.footer-about > * + * {
-  margin-top: 16px;
-}
-
-.footer-about > p:not(.brand) {
-  max-width: 36ch;
+.footer .brand {
+  font-size: 18px;
 }
 
 .footer-logo {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--white);
 }
 
 .footer-logo img {
-  height: 32px;
+  height: 27px;
 }
 
-.footer h3 {
-  margin-bottom: 8px;
-  color: var(--lime);
-  font-size: 17px;
+.footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
 }
 
 .footer nav a {
@@ -733,8 +711,7 @@ select.field {
   text-decoration: none;
 }
 
-.footer nav a:hover,
-.footer-source a {
+.footer nav a:hover {
   text-decoration: underline;
   text-decoration-color: var(--lime);
   text-decoration-thickness: 3px;
@@ -742,32 +719,8 @@ select.field {
 }
 
 .footer-source {
-  padding-top: 20px;
-  border-top: 1px solid #575253;
   color: #d5d1d1;
-  font-size: 15px;
-}
-
-@media (max-width: 860px) {
-  .footer-main {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .footer .footer-about {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 720px) {
-  .footer-thanks {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 460px) {
-  .footer-main {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  font-size: 14px;
 }
 
 /* ── Sign photos and cards ──────────────────────────────────────────────── */

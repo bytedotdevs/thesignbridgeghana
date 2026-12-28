@@ -58,7 +58,11 @@ const AboutPage: React.FC = () => {
             <p>
               Every photo and description comes from the Ghanaian Sign Language Dictionary, third
               edition (2018). It was prepared by the Special Education Division of the Ghana
-              Education Service with the Ghana National Association of the Deaf.
+              Education Service with the{' '}
+              <a className="link" href="https://gnadgh.org" target="_blank" rel="noopener noreferrer">
+                Ghana National Association of the Deaf
+              </a>
+              .
             </p>
             <p>
               The book has 318 pages and 24 chapters. We carry {total} of its signs, and each one
