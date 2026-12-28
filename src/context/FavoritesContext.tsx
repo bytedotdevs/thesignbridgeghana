@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { FavoriteItem, RecentSearchItem } from '../types/dictionary';
+import { FavoriteItem } from '../types/dictionary';
 import { storageService } from '../services/storageService';
 
 interface ToastMessage {
@@ -10,11 +10,9 @@ interface ToastMessage {
 
 interface FavoritesContextType {
   favorites: FavoriteItem[];
-  recentSearches: RecentSearchItem[];
   isFavorite: (id: string) => boolean;
   toggleFavorite: (item: { id: string; slug: string; word: string; category: string; image: string }) => void;
   updateNote: (id: string, note: string) => void;
-  clearHistory: () => void;
   exportFavorites: () => void;
   importFavorites: (jsonStr: string) => boolean;
   toasts: ToastMessage[];
@@ -26,12 +24,10 @@ const FavoritesContext = createContext<FavoritesContextType | undefined>(undefin
 
 export const FavoritesProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
-  const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   useEffect(() => {
     setFavorites(storageService.getFavorites());
-    setRecentSearches(storageService.getRecentSearches());
   }, []);
 
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
@@ -54,24 +50,18 @@ export const FavoritesProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (isFavorite(item.id)) {
       const updated = storageService.removeFavorite(item.id);
       setFavorites(updated);
-      showToast(`Removed "${item.word}" from favorites`, 'info');
+      showToast(`Removed "${item.word}" from your saved signs`, 'info');
     } else {
       const updated = storageService.addFavorite(item);
       setFavorites(updated);
-      showToast(`Saved "${item.word}" to favorites! ⭐`, 'success');
+      showToast(`Saved "${item.word}"`, 'success');
     }
   };
 
   const updateNote = (id: string, note: string) => {
     const updated = storageService.updateFavoriteNote(id, note);
     setFavorites(updated);
-    showToast('Note updated successfully', 'success');
-  };
-
-  const clearHistory = () => {
-    storageService.clearRecentSearches();
-    setRecentSearches([]);
-    showToast('Search history cleared', 'info');
+    showToast('Note saved', 'success');
   };
 
   const exportFavorites = () => {
@@ -80,22 +70,22 @@ export const FavoritesProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `signbridge-gsl-favorites-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `signbridge-saved-signs-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('Favorites exported successfully', 'success');
+    showToast('Saved signs downloaded', 'success');
   };
 
   const importFavorites = (jsonStr: string): boolean => {
     try {
       const updated = storageService.importFavoritesJson(jsonStr);
       setFavorites(updated);
-      showToast(`Imported ${updated.length} favorites`, 'success');
+      showToast(`Your list now has ${updated.length} saved signs`, 'success');
       return true;
     } catch {
-      showToast('Failed to import favorites. Invalid format.', 'error');
+      showToast('That file could not be read. Choose a file you downloaded from this page.', 'error');
       return false;
     }
   };
@@ -104,11 +94,9 @@ export const FavoritesProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     <FavoritesContext.Provider
       value={{
         favorites,
-        recentSearches,
         isFavorite,
         toggleFavorite,
         updateNote,
-        clearHistory,
         exportFavorites,
         importFavorites,
         toasts,

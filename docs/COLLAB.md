@@ -1,5 +1,10 @@
 # 🤝 SignBridgeGhana — Collaborator & Architecture Guide (COLLAB.md)
 
+> **Note, December 2026:** the interface was rebuilt. [`DESIGN.md`](DESIGN.md) replaces the Liquid Chrome and
+> frosted glass system described below, the signing figure is a 2D canvas drawing rather than Three.js, and the Sign
+> Composer is now part of "Words to sign". Where this guide and the code differ, follow the code.
+
+
 > **LIVING COLLABORATION DOCUMENT**  
 > *Version:* `2.0.0`  
 > *Last Updated:* `September 2026`  
@@ -451,7 +456,7 @@ npm install
 npm run dev
 
 # Watch for changes and rebuild (using nodemon)
-npm run dev:watch
+npm run dev
 ```
 
 ### Production Build & PWA Testing

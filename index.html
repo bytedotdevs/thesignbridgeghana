@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GH">
   <head>
     <meta charset="UTF-8" />
 
@@ -15,7 +15,7 @@
     <!-- ── Apple / iOS PWA ──────────────────────────────────────────────── -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="SignBridge" />
     <!-- Apple touch icons — multiple sizes ensure best match across all iOS devices -->
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
@@ -24,17 +24,15 @@
 
     <!-- ── Windows Tiles ────────────────────────────────────────────────── -->
     <meta name="msapplication-TileImage" content="/icons/pwa-icon-192.png" />
-    <meta name="msapplication-TileColor" content="#0f172a" />
+    <meta name="msapplication-TileColor" content="#88fd66" />
     <meta name="msapplication-config" content="none" />
 
-    <!-- ── Web App Manifest ──────────────────────────────────────────────── -->
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#0f172a" />
+    <!-- The manifest link is added by vite-plugin-pwa -->
+    <meta name="theme-color" content="#88fd66" />
 
     <!-- ── Primary SEO ──────────────────────────────────────────────────── -->
-    <title>SignBridgeGhana — Ghanaian Sign Language (GSL) Digital Dictionary &amp; Translation Platform</title>
-    <meta name="description" content="Real-time Ghanaian Sign Language translation with camera recognition, 3D avatar signing, and 1,500+ authentic GSL vocabulary signs. Bridging deaf and hearing communities." />
-    <meta name="keywords" content="Ghanaian Sign Language, GSL, SignBridgeGhana, GSL Dictionary, Ghana Deaf, GNAD, Sign Language Translation, Real-time Sign Detection, 3D Avatar" />
+    <title>SignBridge Ghana | Ghanaian Sign Language dictionary</title>
+    <meta name="description" content="Look up 1,514 Ghanaian Sign Language signs with photos and clear descriptions from the official dictionary. Learn the alphabet and numbers, and turn words into signs." />
     <meta name="author" content="SignBridgeGhana" />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://signbridgeghana.org/" />
@@ -43,8 +41,8 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="SignBridgeGhana" />
     <meta property="og:url" content="https://signbridgeghana.org/" />
-    <meta property="og:title" content="SignBridgeGhana — Ghanaian Sign Language Platform" />
-    <meta property="og:description" content="Real-time GSL translation with camera recognition, 3D avatar signing, and 1,500+ authentic vocabulary signs. Bridging deaf and hearing communities in Ghana." />
+    <meta property="og:title" content="SignBridge Ghana, the Ghanaian Sign Language dictionary" />
+    <meta property="og:description" content="Look up 1,514 Ghanaian Sign Language signs with photos and clear descriptions from the official dictionary. Learn the alphabet and numbers, and turn words into signs." />
     <meta property="og:image" content="https://signbridgeghana.org/images/og-social-share.png" />
     <meta property="og:image:secure_url" content="https://signbridgeghana.org/images/og-social-share.png" />
     <meta property="og:image:type" content="image/png" />
@@ -58,15 +56,13 @@
     <meta name="twitter:site" content="@SignBridgeGhana" />
     <meta name="twitter:creator" content="@SignBridgeGhana" />
     <meta name="twitter:url" content="https://signbridgeghana.org/" />
-    <meta name="twitter:title" content="SignBridgeGhana — Ghanaian Sign Language Digital Platform" />
-    <meta name="twitter:description" content="Real-time GSL camera translation, 3D avatar signing, and 1,500+ signs from the GSL 3rd Edition Dictionary." />
+    <meta name="twitter:title" content="SignBridge Ghana, the Ghanaian Sign Language dictionary" />
+    <meta name="twitter:description" content="Look up 1,514 Ghanaian Sign Language signs with photos and clear descriptions from the official dictionary. Learn the alphabet and numbers, and turn words into signs." />
     <meta name="twitter:image" content="https://signbridgeghana.org/images/og-social-share.png" />
     <meta name="twitter:image:alt" content="SignBridgeGhana — Bridging Deaf and Hearing Communities in Ghana" />
 
-    <!-- ── Google Fonts ──────────────────────────────────────────────────── -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+    <!-- Every page needs the word list, so fetch it alongside the app -->
+    <link rel="preload" href="/data/dictionary/index.json" as="fetch" crossorigin="anonymous" />
   </head>
   <body>
     <div id="root"></div>

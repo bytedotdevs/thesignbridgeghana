@@ -10,7 +10,7 @@
   [![Corpus](https://img.shields.io/badge/GSL%20Corpus-1%2C514%20Official%20Signs-blue?style=for-the-badge&logo=bookmeter)](public/data/dictionary/index.json)
   [![PWA](https://img.shields.io/badge/PWA-Offline%20Ready-f59e0b?style=for-the-badge&logo=pwa)](public/manifest.webmanifest)
   [![License](https://img.shields.io/badge/License-MIT-amber?style=for-the-badge)](LICENSE)
-  [![Tech Stack](https://img.shields.io/badge/Stack-React%2018%20%7C%20Vite%206%20%7C%20Three.js%20%7C%20MediaPipe-purple?style=for-the-badge&logo=react)](https://vitejs.dev/)
+  [![Tech Stack](https://img.shields.io/badge/Stack-React%2018%20%7C%20Vite%206%20%20%7C%20MediaPipe-purple?style=for-the-badge&logo=react)](https://vitejs.dev/)
 
   <p align="center">
     <strong>The official digital gateway and real-time translation engine for Ghanaian Sign Language.</strong><br/>
@@ -38,7 +38,7 @@ All detailed documentation, architectural blueprints, design tokens, and project
 | :--- | :--- |
 | 🤝 **[`docs/COLLAB.md`](docs/COLLAB.md)** | **Collaborator & System Architecture Guide** — Detailed inventory of all 10 pages, component registries, service APIs, CV/3D systems, design token specs, and onboarding protocols. |
 | 🗺️ **[`docs/PROJECT_PHASE.md`](docs/PROJECT_PHASE.md)** | **Project Phase & Progression Tracker** — Chronological ledger tracking changes across all 6 phases, live status matrix, and milestone progress. |
-| 💎 **[`docs/DESIGN.md`](docs/DESIGN.md)** | **Design System Specifications** — High-contrast monochrome palettes, Liquid Chrome specular borders, frosted glass slabs, and typography tokens. |
+| 💎 **[`docs/DESIGN.md`](docs/DESIGN.md)** | **Design System Specifications** — Colours, type, card shapes, the floating bar and photo handling. |
 | 📖 **[`docs/README.md`](docs/README.md)** | **Complete Platform Manual** — In-depth overview of the entire dataset, offline PWA caching, dictionary partitioning, and validation reports. |
 
 ---
@@ -72,12 +72,12 @@ SignBridgeGhana bridges deaf and hearing communities through:
        ┌──────────────────────────────────────────────────────────────┐
        │             SignBridgeGhana v2.0 Platform                    │
        │  ┌──────────────────────┐      ┌──────────────────────────┐  │
-       │  │ Sign → Text AI       │      │ Text → 3D Avatar Signer  │  │
-       │  │ MediaPipe Holistic   │ ◄──► │ Three.js Procedural Rig  │  │
+       │  │ Sign → Text AI       │      │ Text → 2D Signing Figure │  │
+       │  │ MediaPipe Holistic   │ ◄──► │ Canvas 2D Drawn Figure   │  │
        │  │ Audio TTS Narration  │      │ Speech Recognition Input │  │
        │  └──────────────────────┘      └──────────────────────────┘  │
        │  ┌────────────────────────────────────────────────────────┐  │
-       │  │ MiniSearch Engine • Liquid Chrome UI • Offline PWA     │  │
+       │  │ MiniSearch Engine • Offline PWA                        │  │
        │  └────────────────────────────────────────────────────────┘  │
        └──────────────────────────────────────────────────────────────┘
 ```
@@ -94,10 +94,10 @@ SignBridgeGhana bridges deaf and hearing communities through:
 | 🖼️ **High-Resolution Sign Plates** | Crystal-clear 200–300 DPI sign illustration crops, phonetic breakdowns, step-by-step signing movements, and book page attributions. |
 | ✋ **Manual Alphabet & Numerals** | High-fidelity interactive plates for GSL Fingerspelling (A–Z) and GSL Base Numerals (1–1,000). |
 | 🏫 **Deaf Schools of Ghana Directory** | Interactive historical guide to Ghana's 9 specialized deaf institutions founded since 1957 (Mampong-Akuapem, Bechem, Cape Coast, SEC-TECH, etc.). |
-| 🤖 **GSL Translation Studio** | Multi-mode studio: Camera Sign-to-Text, 3D Avatar Text-to-Sign, and Sign Sequence Composer. |
+| 🤖 **GSL Translation Studio** | Multi-mode studio: words to sign with a drawn 2D figure, and an experimental camera guess from sign to words. |
 | ⭐ **Offline Favorites & Study Notes** | LocalStorage-persisted bookmarks with custom study notes and JSON export/import. |
 | 📱 **PWA & Mobile Installable** | Add to Home Screen on mobile and desktop, full offline capability with service worker precaching. |
-| ♿ **Accessible & High-Contrast** | WCAG high-contrast compliance, screen-reader semantic HTML, keyboard shortcuts (`/` to search, `Esc` to close), and mobile-first glassmorphism. |
+| ♿ **Accessible & High-Contrast** | WCAG high-contrast compliance, screen-reader semantic HTML, keyboard shortcuts (`/` to search, `Esc` to close), and a mobile-first layout. |
 
 ---
 
@@ -147,8 +147,8 @@ thesignbridge/
 │   ├── components/            # common/, dictionary/, translator/
 │   ├── context/               # DictionaryContext, FavoritesContext
 │   ├── pages/                 # All 10 views (Home, Dictionary, Translator, etc.)
-│   ├── services/              # 3D avatar, camera AI, search, storage
-│   ├── styles/                # design-tokens.css, chrome-glass.css, index.css
+│   ├── services/              # Signing figure, camera, search, storage
+│   ├── styles/                # index.css (the whole stylesheet)
 │   └── types/                 # dictionary.ts schemas
 │
 ├── package.json               # Scripts and dependencies
@@ -214,7 +214,7 @@ SignBridgeGhana honors the institutions that nurtured Ghanaian Sign Language:
 
 ## 🤝 Contributing & Community
 
-Please read [`docs/COLLAB.md`](docs/COLLAB.md) before submitting code, 3D animations, or translation models. Check [`docs/PROJECT_PHASE.md`](docs/PROJECT_PHASE.md) for current sprint priorities and the progression ledger.
+Please read [`docs/COLLAB.md`](docs/COLLAB.md) before submitting code, animations, or translation models. Check [`docs/PROJECT_PHASE.md`](docs/PROJECT_PHASE.md) for current sprint priorities and the progression ledger.
 
 ---
 

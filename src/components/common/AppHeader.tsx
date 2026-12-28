@@ -1,331 +1,147 @@
-import React, { useState } from 'react';
-import { useDictionary } from '../../context/DictionaryContext';
-import { useFavorites } from '../../context/FavoritesContext';
-import {
-  Search,
-  BookOpen,
-  Sparkles,
-  Heart,
-  Grid,
-  Menu,
-  X,
-  Compass,
-  GraduationCap,
-  Hash,
-  Layers,
-  ArrowRight,
-} from 'lucide-react';
-import { Badge } from './Badge';
+import React, { useEffect, useState } from 'react';
+import { NavLink, Link, useLocation } from 'react-router-dom';
+import { BookOpen, Bookmark, House, Languages, Menu, X } from 'lucide-react';
 
-interface AppHeaderProps {
-  currentPath: string;
-  onNavigate: (path: string) => void;
-  onOpenSearch?: () => void;
-}
+/** The pages people come back to. They live in the floating bar. */
+const MAIN = [
+  { to: '/', label: 'Home', icon: House },
+  { to: '/dictionary', label: 'Dictionary', icon: BookOpen },
+  { to: '/translate', label: 'Translate', icon: Languages },
+  { to: '/favorites', label: 'Saved', icon: Bookmark },
+];
 
-export const AppHeader: React.FC<AppHeaderProps> = ({
-  currentPath,
-  onNavigate,
-  onOpenSearch,
-}) => {
-  const { manifest } = useDictionary();
-  const { favorites } = useFavorites();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+const MORE = [
+  { to: '/categories', label: 'Topics' },
+  { to: '/alphabet', label: 'Alphabet' },
+  { to: '/numerals', label: 'Numbers' },
+  { to: '/schools', label: 'Deaf schools' },
+  { to: '/about', label: 'About' },
+];
 
-  const navLinks = [
-    { label: 'Dictionary', path: '/dictionary', icon: <BookOpen size={16} /> },
-    { label: 'Categories', path: '/categories', icon: <Layers size={16} /> },
-    { label: 'Alphabet A-Z', path: '/alphabet', icon: <Grid size={16} /> },
-    { label: 'Numerals', path: '/numerals', icon: <Hash size={16} /> },
-    { label: 'Deaf Schools', path: '/schools', icon: <GraduationCap size={16} /> },
-    { label: 'Translator Studio', path: '/translate', icon: <Sparkles size={16} />, highlight: true },
-    { label: 'Favorites', path: '/favorites', icon: <Heart size={16} />, count: favorites.length },
-  ];
+export const AppHeader: React.FC = () => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
 
-  const handleLinkClick = (path: string) => {
-    onNavigate(path);
-    setMobileMenuOpen(false);
-  };
+  useEffect(() => setMenuOpen(false), [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    };
+  }, [menuOpen]);
 
   return (
-    <header
-      style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 1000,
-        backgroundColor: 'rgba(255, 255, 255, 0.85)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
-        borderBottom: '1px solid rgba(220, 230, 245, 0.8)',
-        boxShadow: '0 4px 20px -2px rgba(15, 23, 42, 0.05)',
-      }}
-    >
-      <div className="app-container">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            height: '72px',
-            gap: '16px',
-          }}
-        >
-          {/* Logo & Brand Identity */}
-          <div
-            onClick={() => handleLinkClick('/')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              cursor: 'pointer',
-              userSelect: 'none',
-            }}
-          >
-            <div
-              style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '12px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                overflow: 'hidden',
-                flexShrink: 0,
-                boxShadow: '0 4px 14px rgba(0, 0, 0, 0.08)',
-              }}
-            >
-              <img
-                src="/icons/favicon.png"
-                alt="SignBridgeGhana Favicon"
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-              />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span
-                  style={{
-                    fontFamily: 'var(--font-display)',
-                    fontSize: '20px',
-                    fontWeight: 800,
-                    letterSpacing: '-0.03em',
-                    color: 'var(--ink-primary)',
-                  }}
-                >
-                  SignBridge<span style={{ color: '#E52B2B' }}>G</span><span style={{ color: '#F59E0B' }}>h</span><span style={{ color: '#009739' }}>ana</span>
-                </span>
-                <Badge variant="ghana" size="sm">
-                  GSL 3rd Ed.
-                </Badge>
-              </div>
-              <p
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: 'var(--ink-muted)',
-                  marginTop: '-2px',
-                  letterSpacing: '0.05em',
-                  textTransform: 'uppercase',
-                }}
-              >
-                Ghanaian Sign Language
-              </p>
-            </div>
-          </div>
-
-          {/* Desktop Navigation Links */}
-          <nav
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-            className="desktop-nav-menu"
-          >
-            {navLinks.map((link) => {
-              const isActive = currentPath === link.path || (link.path === '/dictionary' && currentPath.startsWith('/dictionary/'));
-              return (
-                <button
-                  key={link.path}
-                  onClick={() => handleLinkClick(link.path)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '8px 14px',
-                    borderRadius: '9999px',
-                    fontSize: '13px',
-                    fontWeight: isActive ? 700 : 600,
-                    color: isActive ? '#ffffff' : link.highlight ? 'var(--brand-blue)' : 'var(--ink-secondary)',
-                    backgroundColor: isActive
-                      ? 'var(--ink-primary)'
-                      : link.highlight
-                      ? 'rgba(37, 99, 235, 0.08)'
-                      : 'transparent',
-                    border: isActive
-                      ? '1px solid var(--ink-primary)'
-                      : link.highlight
-                      ? '1px solid rgba(37, 99, 235, 0.2)'
-                      : '1px solid transparent',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  {link.icon}
-                  <span>{link.label}</span>
-                  {link.count !== undefined && link.count > 0 && (
-                    <span
-                      style={{
-                        padding: '1px 6px',
-                        borderRadius: '9999px',
-                        fontSize: '11px',
-                        backgroundColor: isActive ? 'rgba(255, 255, 255, 0.25)' : 'rgba(220, 38, 38, 0.12)',
-                        color: isActive ? '#ffffff' : 'var(--brand-red)',
-                        fontWeight: 700,
-                      }}
-                    >
-                      {link.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+    <>
+      <header className="header">
+        <div className="wrap">
+          <Link to="/" className="brand">
+            <img src="/images/brand-symbol-s.png" alt="" width={245} height={260} />
+            SignBridge Ghana
+          </Link>
+          <nav className="nav" aria-label="More pages">
+            {MORE.map((link) => (
+              <NavLink key={link.to} to={link.to}>
+                {link.label}
+              </NavLink>
+            ))}
           </nav>
-
-          {/* Right Action Button & Mobile Hamburger */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button
-              onClick={() => {
-                if (onOpenSearch) onOpenSearch();
-                else handleLinkClick('/dictionary');
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 14px',
-                borderRadius: '9999px',
-                backgroundColor: 'var(--bg-surface-soft)',
-                border: '1px solid rgba(200, 215, 235, 0.7)',
-                color: 'var(--ink-secondary)',
-                fontSize: '13px',
-                fontWeight: 500,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-              title="Search vocabulary (/ to focus)"
-            >
-              <Search size={15} color="var(--brand-blue)" />
-              <span className="search-pill-text">Search GSL...</span>
-              <kbd
-                style={{
-                  fontSize: '10px',
-                  padding: '1px 5px',
-                  borderRadius: '4px',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #cbd5e1',
-                  color: '#64748b',
-                  fontWeight: 600,
-                }}
-              >
-                /
-              </kbd>
-            </button>
-
-            {/* Mobile Menu Trigger */}
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="mobile-menu-btn"
-              style={{
-                display: 'none',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '40px',
-                height: '40px',
-                borderRadius: '10px',
-                backgroundColor: 'var(--bg-surface-soft)',
-                border: '1px solid rgba(200, 215, 235, 0.7)',
-                cursor: 'pointer',
-              }}
-              aria-label="Toggle navigation menu"
-            >
-              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Dropdown Menu */}
-        {mobileMenuOpen && (
-          <div
-            className="animate-fade-in"
-            style={{
-              padding: '16px 0 24px 0',
-              borderTop: '1px solid rgba(220, 230, 245, 0.8)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
-            }}
+          <button
+            type="button"
+            className="icon-btn menu-btn"
+            aria-expanded={menuOpen}
+            aria-controls="menu"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            onClick={() => setMenuOpen((open) => !open)}
           >
-            {navLinks.map((link) => {
-              const isActive = currentPath === link.path;
-              return (
-                <button
-                  key={link.path}
-                  onClick={() => handleLinkClick(link.path)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '12px 16px',
-                    borderRadius: '12px',
-                    fontSize: '14px',
-                    fontWeight: 600,
-                    color: isActive ? '#ffffff' : 'var(--ink-primary)',
-                    backgroundColor: isActive ? 'var(--ink-primary)' : 'rgba(240, 243, 248, 0.8)',
-                    border: 'none',
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    {link.icon}
-                    <span>{link.label}</span>
-                  </div>
-                  {link.count !== undefined && link.count > 0 ? (
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: '9999px',
-                        fontSize: '12px',
-                        backgroundColor: 'var(--brand-red)',
-                        color: '#fff',
-                        fontWeight: 700,
-                      }}
-                    >
-                      {link.count}
-                    </span>
-                  ) : (
-                    <ArrowRight size={16} opacity={0.6} />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+            {menuOpen ? <X size={26} aria-hidden /> : <Menu size={26} aria-hidden />}
+          </button>
+        </div>
+      </header>
 
-      <style>{`
-        @media (max-width: 900px) {
-          .desktop-nav-menu {
-            display: none !important;
-          }
-          .mobile-menu-btn {
-            display: inline-flex !important;
-          }
-          .search-pill-text {
-            display: none;
-          }
-        }
-      `}</style>
-    </header>
+      {menuOpen && (
+        <nav id="menu" className="menu on-lime" aria-label="All pages">
+          {[...MAIN, ...MORE].map((link) => (
+            <NavLink key={link.to} to={link.to} onClick={() => setMenuOpen(false)}>
+              {link.label}
+            </NavLink>
+          ))}
+        </nav>
+      )}
+
+      <TabBar />
+    </>
+  );
+};
+
+const RADIUS = 28;
+const PITCH = 80;
+const BAR_WIDTH = PITCH * (MAIN.length - 1) + RADIUS * 2;
+
+/** Circles joined by narrow necks, drawn as one outline. */
+const barOutline = (): string => {
+  const edge = RADIUS * Math.SQRT1_2;
+  const neck = 6;
+  const last = MAIN.length - 1;
+  const parts = [`M ${-edge} ${-edge} A ${RADIUS} ${RADIUS} 0 0 1 ${edge} ${-edge}`];
+  for (let i = 0; i < last; i++) {
+    const x = i * PITCH;
+    const middle = x + PITCH / 2;
+    parts.push(
+      `C ${x + edge + 8} ${-edge + 8} ${middle - 9} ${-neck} ${middle} ${-neck}`,
+      `C ${middle + 9} ${-neck} ${x + PITCH - edge - 8} ${-edge + 8} ${x + PITCH - edge} ${-edge}`
+    );
+    if (i + 1 < last) parts.push(`A ${RADIUS} ${RADIUS} 0 0 1 ${x + PITCH + edge} ${-edge}`);
+  }
+  parts.push(`A ${RADIUS} ${RADIUS} 0 1 1 ${last * PITCH - edge} ${edge}`);
+  for (let i = last; i > 0; i--) {
+    const x = i * PITCH;
+    const middle = x - PITCH / 2;
+    parts.push(
+      `C ${x - edge - 8} ${edge - 8} ${middle + 9} ${neck} ${middle} ${neck}`,
+      `C ${middle - 9} ${neck} ${x - PITCH + edge + 8} ${edge - 8} ${x - PITCH + edge} ${edge}`
+    );
+    if (i > 1) parts.push(`A ${RADIUS} ${RADIUS} 0 0 1 ${x - PITCH - edge} ${edge}`);
+  }
+  parts.push(`A ${RADIUS} ${RADIUS} 0 0 1 ${-edge} ${-edge} Z`);
+  return parts.join(' ');
+};
+
+const OUTLINE = barOutline();
+
+const TabBar: React.FC = () => {
+  const { pathname } = useLocation();
+  const active = MAIN.findIndex(({ to }) =>
+    to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`)
+  );
+
+  return (
+    <nav className="tabs" aria-label="Main">
+      <svg
+        className="tabs-shape"
+        viewBox={`${-RADIUS - 4} ${-RADIUS - 4} ${BAR_WIDTH + 8} ${RADIUS * 2 + 8}`}
+        width={BAR_WIDTH + 8}
+        height={RADIUS * 2 + 8}
+        aria-hidden
+      >
+        <path d={OUTLINE} />
+        {active >= 0 && (
+          <g className="tabs-current" style={{ transform: `translateX(${active * PITCH}px)` }}>
+            <circle r={RADIUS + 3} />
+            <circle className="tabs-light" r={RADIUS - 2} />
+          </g>
+        )}
+      </svg>
+      {MAIN.map(({ to, label, icon: Icon }) => (
+        <NavLink key={to} to={to} end={to === '/'}>
+          <Icon size={24} strokeWidth={1.9} aria-hidden />
+          <span className="tab-label">{label}</span>
+        </NavLink>
+      ))}
+    </nav>
   );
 };

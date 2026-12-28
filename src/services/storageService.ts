@@ -1,8 +1,6 @@
-import { FavoriteItem, RecentSearchItem } from '../types/dictionary';
+import { FavoriteItem } from '../types/dictionary';
 
 const FAVORITES_KEY = 'signbridge_gsl_favorites_v1';
-const RECENT_SEARCHES_KEY = 'signbridge_gsl_recent_searches_v1';
-const MAX_RECENT_SEARCHES = 20;
 
 export const storageService = {
   getFavorites(): FavoriteItem[] {
@@ -62,64 +60,36 @@ export const storageService = {
     return updated;
   },
 
-  getRecentSearches(): RecentSearchItem[] {
-    try {
-      const data = localStorage.getItem(RECENT_SEARCHES_KEY);
-      return data ? JSON.parse(data) : [];
-    } catch (e) {
-      console.error('Failed to load recent searches', e);
-      return [];
-    }
-  },
-
-  addRecentSearch(query: string, resultCount: number): RecentSearchItem[] {
-    const trimmed = query.trim();
-    if (!trimmed) return this.getRecentSearches();
-
-    const searches = this.getRecentSearches().filter(
-      (s) => s.query.toLowerCase() !== trimmed.toLowerCase()
-    );
-
-    const updated = [
-      {
-        query: trimmed,
-        timestamp: new Date().toISOString(),
-        resultCount,
-      },
-      ...searches,
-    ].slice(0, MAX_RECENT_SEARCHES);
-
-    try {
-      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
-    } catch (e) {
-      console.error('Failed to save recent search', e);
-    }
-    return updated;
-  },
-
-  clearRecentSearches(): void {
-    try {
-      localStorage.removeItem(RECENT_SEARCHES_KEY);
-    } catch (e) {
-      console.error('Failed to clear recent searches', e);
-    }
-  },
-
   exportFavoritesJson(): string {
     const favorites = this.getFavorites();
     return JSON.stringify(favorites, null, 2);
   },
 
+  /** Adds the signs in a downloaded file to the saved list. Throws if it is not one. */
   importFavoritesJson(jsonStr: string): FavoriteItem[] {
-    try {
-      const items = JSON.parse(jsonStr);
-      if (Array.isArray(items)) {
-        localStorage.setItem(FAVORITES_KEY, JSON.stringify(items));
-        return items;
-      }
-    } catch (e) {
-      console.error('Invalid JSON for favorites import', e);
-    }
-    return this.getFavorites();
+    const parsed: unknown = JSON.parse(jsonStr);
+    if (!Array.isArray(parsed)) throw new Error('Not a saved signs file');
+
+    const incoming = parsed.filter(isFavoriteItem);
+    if (parsed.length > 0 && incoming.length === 0) throw new Error('Not a saved signs file');
+
+    const current = this.getFavorites();
+    const known = new Set(current.map((f) => f.id));
+    const merged = [...current, ...incoming.filter((f) => !known.has(f.id))];
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(merged));
+    return merged;
   },
 };
+
+function isFavoriteItem(value: unknown): value is FavoriteItem {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Record<string, unknown>;
+  return (
+    ['id', 'slug', 'word', 'category', 'image', 'savedAt'].every(
+      (key) => typeof item[key] === 'string'
+    ) &&
+    (item.note === undefined || typeof item.note === 'string') &&
+    // Only photos from this dictionary, never an address from outside.
+    (item.image as string).startsWith('/data/dictionary/images/')
+  );
+}

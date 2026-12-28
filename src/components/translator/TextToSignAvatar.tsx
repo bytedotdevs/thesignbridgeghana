@@ -1,97 +1,63 @@
 /**
- * TextToSignAvatar — Text/Speech → 2D Skeletal Avatar GSL Signing
+ * Text or speech in, signs out.
  *
- * User types or speaks a sentence. The app looks up each word in the
- * GSL dictionary, builds a sign sequence, and plays it on a 2D skeletal
- * canvas avatar that shows:
- *  - Full finger poses (all 5 fingers with MCP/PIP/DIP joints)
- *  - Realistic facial expressions (eyebrows, eyes, mouth)
- *  - Movement direction arrows (indicating hand motion direction)
- *  - Category-based animations mapped directly from the GSL dictionary
+ * Looks up each word in the dictionary, then plays the signs in order on a
+ * drawn figure beside the dictionary photo. Words that are not in the book are
+ * fingerspelled.
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import {
-  Play,
-  Pause,
-  SkipForward,
-  SkipBack,
-  Mic,
-  MicOff,
-  Type,
-  Sparkles,
-  RefreshCw,
-  Volume2,
-  BookOpen,
-  ChevronRight,
-  Info,
-  Hash,
-  Check,
-  CornerDownRight,
-  Sliders,
-} from 'lucide-react';
-import { LiquidChromeButton } from '../common/LiquidChromeButton';
-import { Badge } from '../common/Badge';
+import { Link } from 'react-router-dom';
+import { Mic, MicOff, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
 import { useDictionary } from '../../context/DictionaryContext';
+import { Fingerspell, handSize, handSrc, hasHand } from '../common/Fingerspell';
+import { SignPhoto } from '../common/SignPhoto';
 import {
   buildAvatarRig,
   applyPoseToRig,
   buildSignSequence,
-  fingerspellWord,
   interpolatePose,
   speakWord,
   NEUTRAL_POSE,
-  NUMBER_POSES,
 } from '../../services/avatarSigningService';
 import type { AvatarRig, SignSequence, SignPose2D } from '../../services/avatarSigningService';
 import {
   resolveSentenceVocabularies,
-  matchCloseVocabulary,
   parseNumberInput,
   type VocabularySuggestion,
 } from '../../services/vocabularySuggestionService';
 
 const getNeutralPose = () => NEUTRAL_POSE;
 
-const GSL_NUMERAL_CHIPS = [
-  '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10',
-  '11', '12', '13', '14', '15', '16', '17', '18', '19', '20',
-  '30', '40', '50', '60', '70', '80', '90', '100', '1000',
-];
-
 const SAMPLE_SENTENCES = [
   'Hello welcome friend',
-  'School family teacher',
   'Good morning Ghana',
-  'Father mother children home',
   'Help doctor hospital',
   'Thank you brother sister',
 ];
 
-export const TextToSignAvatar: React.FC = () => {
+export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialText }) => {
   const { searchIndex } = useDictionary();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rigRef = useRef<AvatarRig | null>(null);
   const rafRef = useRef<number | null>(null);
   const recognitionRef = useRef<any>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const currentPoseRef = useRef<SignPose2D>(getNeutralPose());
 
-  const [inputText, setInputText] = useState('Hello welcome friend');
+  const [inputText, setInputText] = useState(initialText || SAMPLE_SENTENCES[0]);
   const [signSequences, setSignSequences] = useState<SignSequence[]>([]);
   const [currentWordIdx, setCurrentWordIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [ttsEnabled, setTtsEnabled] = useState(true);
-  const [frameLabel, setFrameLabel] = useState('');
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const speedRef = useRef<number>(1.0);
   useEffect(() => {
     speedRef.current = playbackSpeed;
   }, [playbackSpeed]);
 
-  const [typoAlerts, setTypoAlerts] = useState<{ original: string; resolved: string; confidence: number }[]>([]);
+  const [typoAlerts, setTypoAlerts] = useState<{ original: string; resolved: string }[]>([]);
   const [closeSuggestions, setCloseSuggestions] = useState<VocabularySuggestion[]>([]);
 
   // Animation state (ref to avoid stale closures)
@@ -120,13 +86,13 @@ export const TextToSignAvatar: React.FC = () => {
       const w = Math.max(parent.clientWidth, 280);
       // On mobile, use a taller ratio so the avatar isn't squished
       // On desktop, cap at 460px for comfortable viewing
-      const isMobile = w < 500;
-      const aspectRatio = isMobile ? 0.72 : 0.56;
-      const h = Math.min(Math.round(w * aspectRatio), isMobile ? 380 : 460);
-      canvas.style.width  = `${w}px`;
+      const h = Math.round(Math.min(w * (w < 500 ? 0.9 : 0.72), 560));
+      const density = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.style.width === `${w}px` && canvas.style.height === `${h}px`) return;
+      canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
-      canvas.width  = w;
-      canvas.height = h;
+      canvas.width = Math.round(w * density);
+      canvas.height = Math.round(h * density);
 
       // Rebuild rig with new dimensions
       const rig = buildAvatarRig(canvas);
@@ -158,6 +124,9 @@ export const TextToSignAvatar: React.FC = () => {
     return () => {
       ro.disconnect();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      playStateRef.current.isPlaying = false;
+      recognitionRef.current?.stop();
+      window.speechSynthesis?.cancel();
     };
   }, []);
 
@@ -179,7 +148,6 @@ export const TextToSignAvatar: React.FC = () => {
         .map((w) => ({
           original: w.original,
           resolved: w.resolved!.primaryWord,
-          confidence: Math.round(0.85 * 100),
         }));
 
       setTypoAlerts(detectedTypos);
@@ -235,6 +203,10 @@ export const TextToSignAvatar: React.FC = () => {
       const seqs = signSequencesRef.current;
       if (!seqs.length || ps.sequenceIdx >= seqs.length) {
         ps.isPlaying = false;
+        // Rewind, so Play starts the sentence again.
+        ps.sequenceIdx = 0;
+        ps.frameIdx = 0;
+        ps.frameProgress = 0;
         setIsPlaying(false);
         setCurrentWordIdx(0);
         // Return to neutral pose when finished
@@ -263,7 +235,6 @@ export const TextToSignAvatar: React.FC = () => {
 
       const frame = frames[ps.frameIdx];
       ps.frameProgress += dt;
-      setFrameLabel(frame.label);
 
       if (ps.frameProgress >= frame.duration) {
         ps.frameIdx++;
@@ -311,28 +282,15 @@ export const TextToSignAvatar: React.FC = () => {
     if (rigRef.current) applyPoseToRig(rigRef.current, getNeutralPose());
   };
 
-  const handlePrev = () => {
-    const newIdx = Math.max(0, currentWordIdx - 1);
-    setCurrentWordIdx(newIdx);
-    playStateRef.current.sequenceIdx = newIdx;
+  const showWord = (index: number) => {
+    setCurrentWordIdx(index);
+    playStateRef.current.sequenceIdx = index;
     playStateRef.current.frameIdx = 0;
     playStateRef.current.frameProgress = 0;
-    // Preview the first frame of the target sign
-    if (rigRef.current && signSequences[newIdx]?.frames[1]) {
-      currentPoseRef.current = signSequences[newIdx].frames[1].pose;
-      applyPoseToRig(rigRef.current, signSequences[newIdx].frames[1].pose);
-    }
-  };
-
-  const handleNext = () => {
-    const newIdx = Math.min(signSequences.length - 1, currentWordIdx + 1);
-    setCurrentWordIdx(newIdx);
-    playStateRef.current.sequenceIdx = newIdx;
-    playStateRef.current.frameIdx = 0;
-    playStateRef.current.frameProgress = 0;
-    if (rigRef.current && signSequences[newIdx]?.frames[1]) {
-      currentPoseRef.current = signSequences[newIdx].frames[1].pose;
-      applyPoseToRig(rigRef.current, signSequences[newIdx].frames[1].pose);
+    const preview = signSequences[index]?.frames[1];
+    if (rigRef.current && preview) {
+      currentPoseRef.current = preview.pose;
+      applyPoseToRig(rigRef.current, preview.pose);
     }
   };
 
@@ -375,614 +333,223 @@ export const TextToSignAvatar: React.FC = () => {
     });
   };
 
-  const currentSequence = signSequences[currentWordIdx];
-  const progress =
-    signSequences.length > 0 ? ((currentWordIdx) / signSequences.length) * 100 : 0;
+  const current = signSequences[currentWordIdx];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Input Area */}
-      <div
-        style={{
-          backgroundColor: '#ffffff',
-          borderRadius: '20px',
-          border: '1px solid rgba(220,230,245,0.8)',
-          boxShadow: '0 8px 24px rgba(15,23,42,0.05)',
-          padding: '24px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
-          <Type size={20} color="var(--brand-blue)" />
-          <h3 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--ink-primary)' }}>
-            Type or Speak → 2D Avatar Signs
-          </h3>
-          <Badge variant="blue" size="sm">GSL Dictionary</Badge>
-        </div>
-
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+    <>
+      <div>
+        <form
+          className="compose"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSelectAndPlay(inputText);
+          }}
+        >
           <input
+            className="field"
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && composeSequence(inputText)}
-            placeholder="Type words or a phrase to sign…"
-            style={{
-              flex: 1,
-              minWidth: '220px',
-              padding: '12px 18px',
-              borderRadius: '9999px',
-              border: '1.5px solid rgba(200,215,235,0.9)',
-              fontSize: '15px',
-              fontWeight: 500,
-              color: 'var(--ink-primary)',
-              backgroundColor: '#f8fafc',
-              outline: 'none',
-            }}
+            placeholder="Type a sentence"
+            aria-label="Sentence to sign"
           />
+          <button type="submit" className="btn btn-solid" disabled={!inputText.trim()}>
+            Sign it
+          </button>
           {speechSupported && (
             <button
+              type="button"
+              className="btn"
+              aria-pressed={isListening}
+              aria-label={isListening ? 'Stop listening' : 'Speak instead'}
               onClick={toggleListening}
-              title={isListening ? 'Stop listening' : 'Speak to sign'}
-              style={{
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                width: '48px', height: '48px', borderRadius: '9999px',
-                backgroundColor: isListening ? '#ef4444' : 'rgba(37,99,235,0.1)',
-                border: `1.5px solid ${isListening ? '#ef4444' : 'rgba(37,99,235,0.3)'}`,
-                color: isListening ? '#ffffff' : 'var(--brand-blue)',
-                cursor: 'pointer',
-                animation: isListening ? 'pulse 1s infinite' : 'none',
-              }}
             >
-              {isListening ? <MicOff size={18} /> : <Mic size={18} />}
+              {isListening ? <MicOff size={20} aria-hidden /> : <Mic size={20} aria-hidden />}
             </button>
           )}
-          <LiquidChromeButton
-            variant="primary"
-            size="md"
-            icon={<Sparkles size={16} />}
-            onClick={() => composeSequence(inputText)}
-          >
-            Compose Signs
-          </LiquidChromeButton>
-        </div>
-
-        {/* Sample phrases */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>Samples:</span>
-          {SAMPLE_SENTENCES.map((phrase, i) => (
+        </form>
+        <div className="word-links samples" style={{ marginTop: 6 }}>
+          {SAMPLE_SENTENCES.map((phrase) => (
             <button
-              key={i}
+              key={phrase}
+              type="button"
+              className="link"
               onClick={() => handleSelectAndPlay(phrase)}
-              style={{
-                fontSize: '12px', padding: '4px 10px', borderRadius: '9999px',
-                backgroundColor: 'rgba(241,245,249,0.9)', border: '1px solid #cbd5e1',
-                color: '#475569', cursor: 'pointer',
-              }}
             >
-              "{phrase.slice(0, 22)}{phrase.length > 22 ? '…' : ''}"
+              {phrase}
             </button>
           ))}
         </div>
-
-        {/* Typo & Context-Aware Auto Resolution Banner */}
-        {typoAlerts.length > 0 && (
-          <div
-            style={{
-              marginTop: '14px',
-              padding: '10px 14px',
-              backgroundColor: '#fffbeb',
-              border: '1.5px solid #fde68a',
-              borderRadius: '12px',
-              display: 'flex',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '8px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Sparkles size={15} color="#d97706" />
-              <span style={{ fontSize: '12px', color: '#92400e', fontWeight: 700 }}>
-                Typo Detected & Auto-Resolved:
-              </span>
-            </div>
-            {typoAlerts.map((ta, idx) => (
-              <span
-                key={idx}
-                style={{
-                  fontSize: '11px',
-                  backgroundColor: '#ffffff',
-                  padding: '3px 8px',
-                  borderRadius: '6px',
-                  border: '1px solid #fcd34d',
-                  color: '#b45309',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <span style={{ textDecoration: 'line-through', opacity: 0.7 }}>"{ta.original}"</span>
-                <CornerDownRight size={12} color="#d97706" />
-                <strong>{ta.resolved.toUpperCase()}</strong>
-                <span style={{ fontSize: '10px', color: '#059669', backgroundColor: '#ecfdf5', padding: '1px 4px', borderRadius: '4px' }}>
-                  {ta.confidence}% match
-                </span>
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* Close & Related Vocabulary Suggestions */}
-        {closeSuggestions.length > 0 && (
-          <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Related Signs:
-            </span>
-            {closeSuggestions.slice(0, 8).map((sug, i) => (
-              <button
-                key={i}
-                onClick={() => handleSelectAndPlay(sug.item.primaryWord)}
-                title={`Confidence: ${Math.round(sug.similarity * 100)}% (${sug.item.category})`}
-                style={{
-                  fontSize: '11px',
-                  padding: '4px 10px',
-                  borderRadius: '9999px',
-                  backgroundColor: '#eff6ff',
-                  border: '1px solid #bfdbfe',
-                  color: '#1d4ed8',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                <span>{sug.item.primaryWord}</span>
-                <span style={{ fontSize: '9px', opacity: 0.75, color: '#3b82f6' }}>
-                  {Math.round(sug.similarity * 100)}%
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* GSL Numbers Quick Strip (0–100, 1000) */}
-        <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid rgba(226, 232, 240, 0.8)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Hash size={14} color="#2563eb" />
-              <span style={{ fontSize: '12px', color: '#1e293b', fontWeight: 700 }}>
-                GSL Number Signs (Plates 13–14):
-              </span>
-              <Badge variant="blue" size="sm">0–1,000</Badge>
-            </div>
-            <span style={{ fontSize: '11px', color: '#64748b' }}>
-              Click any number to sign instantly with authentic finger curls
-            </span>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              gap: '6px',
-              overflowX: 'auto',
-              paddingBottom: '4px',
-              scrollbarWidth: 'thin',
-            }}
-          >
-            {GSL_NUMERAL_CHIPS.map((numStr) => {
-              const isSelected = inputText.trim() === numStr;
-              return (
-                <button
-                  key={numStr}
-                  onClick={() => handleSelectAndPlay(numStr)}
-                  style={{
-                    flexShrink: 0,
-                    padding: '5px 10px',
-                    borderRadius: '8px',
-                    backgroundColor: isSelected ? '#2563eb' : '#f8fafc',
-                    color: isSelected ? '#ffffff' : '#334155',
-                    border: isSelected ? '1.5px solid #1d4ed8' : '1px solid #cbd5e1',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  {numStr}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
 
-      {/* 2D Avatar Canvas */}
-      <div
-        ref={containerRef}
-        style={{
-          backgroundColor: '#f0f4ff',
-          borderRadius: '24px',
-          overflow: 'hidden',
-          border: '1.5px solid rgba(99,130,220,0.22)',
-          boxShadow: '0 4px 32px rgba(30,60,180,0.10), 0 0 0 1px rgba(99,130,220,0.10)',
-        }}
-      >
-        {/* Avatar Header */}
-        <div
-          style={{
-            padding: '12px 20px',
-            borderBottom: '1px solid rgba(80,100,200,0.12)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            backgroundColor: 'rgba(255,255,255,0.7)',
-            backdropFilter: 'blur(8px)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ color: '#1e293b', fontSize: '14px', fontWeight: 700 }}>
-              GSL Signing Avatar
-            </span>
-            <Badge variant="blue" size="sm">2D Skeletal</Badge>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {/* Legend */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#64748b' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#ef4444', display: 'inline-block' }} />
-              <span>R.Arm</span>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#22c55e', display: 'inline-block', marginLeft: '4px' }} />
-              <span>L.Arm</span>
-            </div>
-            <button
-              onClick={() => setTtsEnabled(!ttsEnabled)}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: '5px',
-                padding: '5px 10px', borderRadius: '9999px',
-                backgroundColor: ttsEnabled ? 'rgba(37,99,235,0.12)' : 'rgba(100,116,139,0.1)',
-                border: `1px solid ${ttsEnabled ? 'rgba(37,99,235,0.3)' : 'rgba(100,116,139,0.2)'}`,
-                color: ttsEnabled ? '#2563eb' : '#94a3b8',
-                fontSize: '12px', fontWeight: 600, cursor: 'pointer',
-              }}
-            >
-              <Volume2 size={13} />
-              {ttsEnabled ? 'Voice On' : 'Voice Off'}
-            </button>
-          </div>
-        </div>
+      {typoAlerts.length > 0 && (
+        <p className="note" role="status">
+          {typoAlerts.map((t) => `“${t.original}” was read as “${t.resolved.toLowerCase()}”`).join('. ')}.
+        </p>
+      )}
 
-        {/* Canvas */}
-        <div style={{ position: 'relative', width: '100%' }}>
+      <div className="player card">
+        <div>
           <canvas
             ref={canvasRef}
-            style={{ width: '100%', display: 'block' }}
+            role="img"
+            aria-label={current ? `Figure signing ${current.word}` : 'Signing figure'}
           />
-
-          {/* Current Word Overlay */}
-          {currentSequence && (
-            <div
-              style={{
-                position: 'absolute',
-                bottom: '14px',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                backgroundColor: 'rgba(255,255,255,0.92)',
-                border: '1.5px solid rgba(37,99,235,0.25)',
-                borderRadius: '14px',
-                padding: '8px 18px',
-                textAlign: 'center',
-                backdropFilter: 'blur(10px)',
-                boxShadow: '0 4px 16px rgba(30,60,180,0.12)',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '1px',
-                minWidth: '140px',
-              }}
-            >
-              <span style={{ color: '#2563eb', fontSize: '10px', fontWeight: 700, letterSpacing: '0.10em' }}>
-                SIGNING
-              </span>
-              <span style={{ color: '#0f172a', fontSize: '20px', fontWeight: 800, letterSpacing: '-0.02em' }}>
-                {currentSequence.word.toUpperCase()}
-              </span>
-              {parseNumberInput(currentSequence.word) !== null ? (
-                <span style={{ color: '#2563eb', fontSize: '10px', fontWeight: 700 }}>
-                  GSL Number · Plates 13–14
-                </span>
-              ) : currentSequence.sign ? (
-                <span style={{ color: '#64748b', fontSize: '10px' }}>
-                  {currentSequence.sign.category.split(',')[0]}
-                </span>
-              ) : (
-                <span style={{ color: '#f59e0b', fontSize: '10px' }}>Fingerspelling</span>
-              )}
-            </div>
-          )}
-
-          {/* Dictionary image preview */}
-          {currentSequence?.sign?.image && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '10px',
-                right: '10px',
-                backgroundColor: 'rgba(255,255,255,0.92)',
-                borderRadius: '12px',
-                border: '1.5px solid rgba(37,99,235,0.2)',
-                padding: '6px',
-                backdropFilter: 'blur(8px)',
-                boxShadow: '0 2px 12px rgba(30,60,180,0.08)',
-              }}
-            >
-              <div style={{ fontSize: '9px', color: '#2563eb', fontWeight: 700, textAlign: 'center', marginBottom: '4px', letterSpacing: '0.08em' }}>
-                REFERENCE
-              </div>
-              <img
-                src={currentSequence.sign.image}
-                alt={currentSequence.word}
-                style={{ width: '60px', height: '60px', objectFit: 'contain', borderRadius: '6px' }}
-                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-              />
-            </div>
-          )}
         </div>
-
-        {/* Playback Controls */}
-        <div
-          style={{
-            padding: '14px 20px',
-            borderTop: '1px solid rgba(80,100,200,0.12)',
-            backgroundColor: 'rgba(255,255,255,0.7)',
-            backdropFilter: 'blur(8px)',
-          }}
-        >
-          {/* Progress Bar */}
-          {signSequences.length > 0 && (
-            <div style={{ marginBottom: '14px' }}>
-              <div
-                style={{
-                  height: '4px',
-                  backgroundColor: 'rgba(37,99,235,0.12)',
-                  borderRadius: '9999px',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    height: '100%',
-                    width: `${progress}%`,
-                    backgroundColor: '#3b82f6',
-                    borderRadius: '9999px',
-                    transition: 'width 0.3s ease',
-                  }}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '11px', color: '#64748b' }}>
-                <span>{currentWordIdx + 1} / {signSequences.length} words</span>
-                <span style={{ color: '#3b82f6' }}>{frameLabel}</span>
-              </div>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-            {/* Speed Selector */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', backgroundColor: 'rgba(241,245,249,0.9)', padding: '4px 8px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-              <Sliders size={13} color="#64748b" style={{ marginRight: '2px' }} />
-              <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Speed:</span>
-              {[0.75, 1.0, 1.25].map((spd) => (
-                <button
-                  key={spd}
-                  onClick={() => setPlaybackSpeed(spd)}
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    padding: '2px 8px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    backgroundColor: playbackSpeed === spd ? '#2563eb' : 'transparent',
-                    color: playbackSpeed === spd ? '#ffffff' : '#64748b',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  {spd}x
-                </button>
-              ))}
-            </div>
-
-            {/* Playback Transport Buttons */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px' }}>
-              <button onClick={handleRestart} title="Restart" style={controlBtnStyle}>
-                <RefreshCw size={16} color="#475569" />
-              </button>
-              <button onClick={handlePrev} disabled={currentWordIdx === 0} title="Previous word" style={controlBtnStyle}>
-                <SkipBack size={18} color="#475569" />
-              </button>
-              <button
-                onClick={handlePlay}
-                style={{
-                  ...controlBtnStyle,
-                  width: '52px',
-                  height: '52px',
-                  backgroundColor: '#3b82f6',
-                  border: '1px solid #2563eb',
-                }}
-              >
-                {isPlaying ? <Pause size={22} color="#ffffff" /> : <Play size={22} color="#ffffff" />}
-              </button>
-              <button
-                onClick={handleNext}
-                disabled={currentWordIdx >= signSequences.length - 1}
-                title="Next word"
-                style={controlBtnStyle}
-              >
-                <SkipForward size={18} color="#475569" />
-              </button>
-            </div>
-
-            {/* Word indicator */}
-            <div style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-              {signSequences.length > 0 ? (
-                <span>Word <strong>{currentWordIdx + 1}</strong> of {signSequences.length}</span>
-              ) : (
-                <span>Ready</span>
-              )}
+        {current && (
+          <div className="player-side">
+            <SequencePicture seq={current} />
+            <div className="player-text" aria-live="polite">
+              <h2 style={{ fontSize: 26 }}>{current.word.toUpperCase()}</h2>
+              <SequenceText seq={current} />
             </div>
           </div>
+        )}
+        <div className="player-controls">
+          <button
+            type="button"
+            className="btn btn-solid"
+            onClick={handlePlay}
+            disabled={signSequences.length === 0}
+          >
+            {isPlaying ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />}
+            {isPlaying ? 'Pause' : 'Play'}
+          </button>
+          <div className="row" style={{ gap: 0 }}>
+            <button type="button" className="icon-btn" aria-label="Start again" onClick={handleRestart}>
+              <RotateCcw size={20} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Previous word"
+              disabled={currentWordIdx === 0}
+              onClick={() => showWord(currentWordIdx - 1)}
+            >
+              <SkipBack size={20} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Next word"
+              disabled={currentWordIdx >= signSequences.length - 1}
+              onClick={() => showWord(currentWordIdx + 1)}
+            >
+              <SkipForward size={20} aria-hidden />
+            </button>
+          </div>
+          <label className="row push">
+            Speed
+            <select
+              className="field"
+              style={{ width: 'auto' }}
+              value={playbackSpeed}
+              onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
+            >
+              <option value={0.5}>Slow</option>
+              <option value={0.75}>Slower</option>
+              <option value={1}>Normal</option>
+              <option value={1.25}>Faster</option>
+            </select>
+          </label>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={ttsEnabled}
+              onChange={(e) => setTtsEnabled(e.target.checked)}
+            />
+            Say each word aloud
+          </label>
         </div>
       </div>
 
-      {/* Sign Sequence Playlist */}
-      {signSequences.length > 0 && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            borderRadius: '20px',
-            border: '1px solid rgba(220,230,245,0.8)',
-            boxShadow: '0 8px 24px rgba(15,23,42,0.05)',
-            padding: '20px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
-            <BookOpen size={18} color="var(--brand-blue)" />
-            <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--ink-primary)' }}>
-              GSL Sign Playlist
-            </span>
-            <Badge variant="blue" size="sm">{signSequences.length} words</Badge>
-          </div>
+      {signSequences.length > 1 && (
+        <div className="word-strip" role="group" aria-label="Words in this sentence">
+          {signSequences.map((seq, i) => (
+            <button
+              key={`${seq.word}-${i}`}
+              type="button"
+              className="card"
+              aria-current={i === currentWordIdx || undefined}
+              onClick={() => showWord(i)}
+            >
+              <SequencePicture seq={seq} />
+              <span className="headword">{seq.word.toUpperCase()}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-              gap: '12px',
-            }}
-          >
-            {signSequences.map((seq, i) => {
-              const isActive = i === currentWordIdx;
-              return (
-                <button
-                  key={i}
-                  onClick={() => {
-                    setCurrentWordIdx(i);
-                    playStateRef.current.sequenceIdx = i;
-                    playStateRef.current.frameIdx = 0;
-                    playStateRef.current.frameProgress = 0;
-                    // Preview pose
-                    if (rigRef.current && seq.frames[1]) {
-                      currentPoseRef.current = seq.frames[1].pose;
-                      applyPoseToRig(rigRef.current, seq.frames[1].pose);
-                    }
-                  }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '12px',
-                    borderRadius: '14px',
-                    border: isActive ? '2px solid var(--brand-blue)' : '1.5px solid rgba(220,230,245,0.9)',
-                    backgroundColor: isActive ? 'rgba(37,99,235,0.06)' : '#f8fafc',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '9999px',
-                      backgroundColor: isActive ? 'var(--brand-blue)' : '#e2e8f0',
-                      color: isActive ? '#ffffff' : '#64748b',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {i + 1}
-                  </span>
-
-                  {seq.sign?.image ? (
-                    <img
-                      src={seq.sign.image}
-                      alt={seq.word}
-                      style={{ width: '64px', height: '64px', objectFit: 'contain' }}
-                      onError={(e) => {
-                        const el = e.target as HTMLImageElement;
-                        el.style.display = 'none';
-                      }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        width: '64px',
-                        height: '64px',
-                        borderRadius: '8px',
-                        backgroundColor: '#e2e8f0',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '11px',
-                        color: '#94a3b8',
-                        textAlign: 'center',
-                        lineHeight: '1.3',
-                      }}
-                    >
-                      A–Z<br />Finger
-                    </div>
-                  )}
-
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '12px', fontWeight: 800, color: isActive ? 'var(--brand-blue)' : 'var(--ink-primary)' }}>
-                      {seq.word.toUpperCase()}
-                    </div>
-                    <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '2px' }}>
-                      {seq.sign ? seq.sign.category.split(',')[0].slice(0, 14) : 'Fingerspell'}
-                    </div>
-                  </div>
-
-                  {isActive && (
-                    <ChevronRight size={14} color="var(--brand-blue)" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Info note */}
-          <div style={{ marginTop: '16px', padding: '10px 14px', backgroundColor: '#f0f9ff', borderRadius: '10px', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
-            <Info size={14} color="#0ea5e9" style={{ flexShrink: 0, marginTop: '1px' }} />
-            <p style={{ fontSize: '12px', color: '#0369a1', lineHeight: '1.5', margin: 0 }}>
-              The 2D skeletal avatar renders finger poses, facial expressions and movement arrows derived from the GSL 3rd Edition dictionary. Colored arrows show hand motion direction as documented in the dictionary.
-            </p>
+      {closeSuggestions.length > 0 && (
+        <div>
+          <h3>Close words in the dictionary</h3>
+          <div className="word-links">
+            {closeSuggestions.slice(0, 8).map((s) => (
+              <button
+                key={s.item.id}
+                type="button"
+                className="link"
+                onClick={() => handleSelectAndPlay(s.item.primaryWord.toLowerCase())}
+              >
+                {s.item.primaryWord.toLowerCase()}
+              </button>
+            ))}
           </div>
         </div>
       )}
 
-      <style>{`
-        @keyframes pulse {
-          0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
-          50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
-        }
-      `}</style>
-    </div>
+      <p className="quiet prose">
+        The figure approximates each sign and does not follow Ghanaian Sign Language grammar. Copy
+        the photo when the two differ.
+      </p>
+    </>
   );
 };
 
-const controlBtnStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  width: '42px',
-  height: '42px',
-  borderRadius: '9999px',
-  backgroundColor: 'rgba(37,99,235,0.08)',
-  border: '1px solid rgba(37,99,235,0.16)',
-  cursor: 'pointer',
+const numberKey = (word: string): string | null => {
+  const value = parseNumberInput(word);
+  return value !== null && hasHand(String(value)) ? String(value) : null;
+};
+
+const SequencePicture: React.FC<{ seq: SignSequence }> = ({ seq }) => {
+  if (seq.sign) return <SignPhoto sign={seq.sign} alt="" eager />;
+  const number = numberKey(seq.word);
+  if (number) {
+    const [width, height] = handSize(number);
+    return (
+      <span className="hand-box lime hand-stage">
+        <img
+          src={handSrc(number)}
+          alt=""
+          width={width}
+          height={height}
+          style={{ maxHeight: 190, height: '100%', objectFit: 'contain', margin: '0 auto' }}
+        />
+      </span>
+    );
+  }
+  return (
+    <span className="hand-box lime hand-stage">
+      <Fingerspell text={seq.word} maxHeight={150} />
+    </span>
+  );
+};
+
+const SequenceText: React.FC<{ seq: SignSequence }> = ({ seq }) => {
+  if (seq.sign) {
+    return (
+      <>
+        <p>{seq.sign.definition}</p>
+        <p>
+          <Link className="link" to={`/dictionary/${seq.sign.slug}`}>
+            Open in dictionary
+          </Link>
+        </p>
+      </>
+    );
+  }
+  if (parseNumberInput(seq.word) !== null) return <p>Number, from the dictionary’s number pages.</p>;
+  return <p>Not in the dictionary, so it is spelled by hand.</p>;
 };
 
 function easeInOutCubic(t: number): number {
