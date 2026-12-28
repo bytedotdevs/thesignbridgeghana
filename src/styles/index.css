@@ -1562,24 +1562,131 @@ select.field {
   min-height: clamp(150px, 26vw, 330px);
 }
 
-.rules {
+/* Each tip is shown with the hands themselves, then said in words. */
+.tips {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 28px clamp(24px, 4vw, 56px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
 }
 
-.rules p {
-  margin-top: 8px;
+.tips > li,
+.shapes > li {
+  overflow: hidden;
+  padding-bottom: 22px;
 }
 
-.plate-crop {
-  aspect-ratio: 1482 / 850;
+.tips h3,
+.tips p {
+  padding-inline: 24px;
+}
+
+.tips h3 {
+  margin-top: 18px;
+}
+
+.tips p {
+  margin-top: 4px;
+}
+
+.tip-show {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 176px;
+  padding: 16px 24px 10px;
+  overflow: hidden;
+  background: var(--lime-soft);
+}
+
+/* A dot between letters stands for the pause. */
+.tip-pause {
+  align-items: center;
+  gap: clamp(5px, calc(6vw - 14px), 22px);
+}
+
+.tip-pause span {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--charcoal);
+}
+
+.tip-drift {
+  align-items: center;
+  gap: clamp(8px, 1.6vw, 20px);
+}
+
+.shapes {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.shape-photo {
+  position: relative;
+  margin: 10px 10px 0;
+  aspect-ratio: 1;
   overflow: hidden;
 }
 
-.plate-crop img {
-  width: 100%;
+.shape-photo img {
+  position: absolute;
+  width: 449.1%;
+  max-width: none;
   height: auto;
+}
+
+.shapes h3,
+.shapes p {
+  padding-inline: 14px;
+}
+
+.shapes h3 {
+  font-size: 17px;
+}
+
+.shapes p {
+  margin-top: 2px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+@media (max-width: 1099px) {
+  .shapes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .tips {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .tip-show {
+    padding-inline: 16px;
+  }
+
+  .shapes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Seven is odd, so the first card takes the full row with its text beside it. */
+  .shapes > :first-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-bottom: 0;
+  }
+
+  .shapes > :first-child .shape-photo {
+    grid-row: 1 / span 2;
+  }
+
+  .shapes > :first-child h3 {
+    align-self: end;
+  }
 }
 
 .hand-cards {

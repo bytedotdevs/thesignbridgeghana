@@ -34,6 +34,37 @@ const LETTERS: Record<string, string> = {
   Z: 'Index finger draws a Z in the air.',
 };
 
+/** Where each hand sits on the book's handshapes plate, as a square of CROP pixels. */
+const CROP = 330;
+const SHAPES = [
+  { name: 'ILY hand', how: 'Thumb, index and little fingers out.', x: 91, y: 40 },
+  { name: 'Flat hand', how: 'Palm flat, fingers together.', x: 408, y: 40 },
+  { name: 'AND hand', how: 'Fingertips close onto the thumb.', x: 768, y: 40 },
+  { name: 'Clawed hand', how: 'Fingers apart and curled.', x: 1126, y: 40 },
+  { name: 'Bent hand', how: 'Fingers together, bent at the knuckles.', x: 265, y: 475 },
+  { name: 'Open hand', how: 'All five fingers spread.', x: 618, y: 475 },
+  { name: 'Curved hand', how: 'Fingers together, gently curved.', x: 941, y: 475 },
+];
+
+/** One letter's photo, sized so hands keep their true proportions side by side. */
+const Hand: React.FC<{ letter: string; size: number; style?: React.CSSProperties }> = ({
+  letter,
+  size,
+  style,
+}) => {
+  const [width, height] = handSize(letter);
+  return (
+    <img
+      src={handSrc(letter)}
+      alt=""
+      width={width}
+      height={height}
+      loading="lazy"
+      style={{ height: (size * height) / 262, width: 'auto', ...style }}
+    />
+  );
+};
+
 const AlphabetPage: React.FC = () => {
   usePageTitle('Alphabet');
   const { manifest } = useDictionary();
@@ -88,47 +119,82 @@ const AlphabetPage: React.FC = () => {
         </section>
 
         <section className="section" style={{ paddingTop: 0 }}>
-          <h2 style={{ marginBottom: 28 }}>Be easy to read</h2>
-          <div className="rules">
-            <div>
+          <h2>Be easy to read</h2>
+          <p className="lede" style={{ marginBlock: '8px 24px' }}>
+            Four habits that help people follow your spelling.
+          </p>
+          <ul className="tips">
+            <li className="raised">
+              <div className="tip-show" aria-hidden>
+                <Hand letter="G" size={104} style={{ margin: '0 -20px -12px 0' }} />
+                <Hand letter="D" size={134} style={{ marginBottom: 14 }} />
+              </div>
               <h3>Keep your hand still</h3>
               <p>
-                A bouncing hand is hard to read. Practise with one finger of your other hand resting
-                on your wrist.
+                A bouncing hand is hard to read. To practise, rest a finger of your other hand on
+                your wrist.
               </p>
-            </div>
-            <div>
+            </li>
+            <li className="raised">
+              <div className="tip-show" aria-hidden>
+                <Hand letter="C" size={104} style={{ filter: 'blur(4px)', opacity: 0.45 }} />
+                <Hand letter="C" size={150} style={{ marginBottom: -10 }} />
+              </div>
               <h3>Clear beats fast</h3>
               <p>Shape each letter fully. A slow word is understood, a sloppy one is not.</p>
-            </div>
-            <div>
+            </li>
+            <li className="raised">
+              <div className="tip-show tip-pause" aria-hidden>
+                {['K', 'O', 'F', 'I'].map((letter) => (
+                  <React.Fragment key={letter}>
+                    <Hand letter={letter} size={112} />
+                    {letter !== 'I' && <span />}
+                  </React.Fragment>
+                ))}
+              </div>
               <h3>Pause between letters</h3>
               <p>Start slowly, with a small pause after each letter. Speed comes later.</p>
-            </div>
-            <div>
+            </li>
+            <li className="raised">
+              <div className="tip-show tip-drift" aria-hidden>
+                {['INTER', 'MED', 'IATE'].map((part) => (
+                  <div key={part} style={{ flex: part.length }}>
+                    <Fingerspell text={part} maxHeight={78} />
+                  </div>
+                ))}
+              </div>
               <h3>Drift to the right</h3>
               <p>
                 Move your hand slightly as you spell, and break long words into parts, like
                 INTER-MED-IATE.
               </p>
-            </div>
-          </div>
+            </li>
+          </ul>
         </section>
 
         <section className="section" style={{ paddingTop: 0 }}>
-          <h2 style={{ marginBottom: 14 }}>Seven handshapes to know</h2>
-          <p className="lede" style={{ marginBottom: 24 }}>
+          <h2>Seven handshapes to know</h2>
+          <p className="lede" style={{ marginBlock: '8px 24px' }}>
             Sign descriptions use these names, such as “place the flat hand” or “the AND hand”.
           </p>
-          <div className="plate-crop card">
-            <img
-              src="/data/dictionary/images/plates/common-handshapes.webp"
-              alt="Photos of the ILY hand, flat hand, AND hand, clawed hand, bent hand, open hand and curved hand"
-              width={1482}
-              height={2014}
-              loading="lazy"
-            />
-          </div>
+          <ul className="shapes">
+            {SHAPES.map(({ name, how, x, y }) => (
+              <li key={name} className="raised">
+                <div className="shape-photo">
+                  <img
+                    src="/data/dictionary/images/plates/common-handshapes.webp"
+                    alt=""
+                    width={1482}
+                    height={2014}
+                    loading="lazy"
+                    style={{ left: `${(-x / CROP) * 100}%`, top: `${(-y / CROP) * 100}%` }}
+                  />
+                </div>
+                <h3>{name}</h3>
+                <p>{how}</p>
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
     </>
