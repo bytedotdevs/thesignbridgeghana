@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bookmark, Share2 } from 'lucide-react';
 import { Fingerspell } from '../components/common/Fingerspell';
 import { LoadState } from '../components/common/LoadState';
 import { useSave } from '../components/common/SaveButton';
-import { SignPhoto } from '../components/common/SignPhoto';
 import { Headword, SignTile } from '../components/dictionary/SignTile';
+import { ZoomPhoto } from '../components/dictionary/ZoomPhoto';
 import { useDictionary } from '../context/DictionaryContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { GSLSearchIndexItem } from '../types/dictionary';
@@ -37,6 +37,7 @@ const SignDetail: React.FC<{ sign: GSLSearchIndexItem }> = ({ sign }) => {
   const { searchIndex } = useDictionary();
   const { showToast } = useFavorites();
   const { saved, toggle } = useSave(sign);
+  const navigate = useNavigate();
 
   const { related, previous, next } = useMemo(() => {
     const ordered = [...searchIndex].sort((a, b) => a.primaryWord.localeCompare(b.primaryWord));
@@ -74,8 +75,12 @@ const SignDetail: React.FC<{ sign: GSLSearchIndexItem }> = ({ sign }) => {
   return (
     <div className="wrap">
       <article className="sign">
-        <div className="sign-photo card" data-sign={sign.slug}>
-          <SignPhoto sign={sign} eager />
+        <div className="sign-photo raised" data-sign={sign.slug}>
+          <ZoomPhoto
+            sign={sign}
+            onPrevious={previous && (() => navigate(`/dictionary/${previous.slug}`))}
+            onNext={next && (() => navigate(`/dictionary/${next.slug}`))}
+          />
         </div>
 
         <div className="sign-body">

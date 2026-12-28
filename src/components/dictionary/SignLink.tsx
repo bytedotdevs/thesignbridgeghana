@@ -34,7 +34,7 @@ export const SignLink: React.FC<SignLinkProps> = ({ slug, className, children })
 
   const onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     const newTab = e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
-    const photo = e.currentTarget.closest('.card, .school')?.querySelector<HTMLElement>('.photo');
+    const photo = e.currentTarget.closest('.card, .school, .raised, .topic-card')?.querySelector<HTMLElement>('.photo');
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (newTab || still || !photo || !('startViewTransition' in document)) return;
 

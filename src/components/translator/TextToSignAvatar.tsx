@@ -1,9 +1,9 @@
 /**
  * Text or speech in, signs out.
  *
- * Looks up each word in the dictionary, then plays the signs in order on a
- * drawn figure beside the dictionary photo. Words that are not in the book are
- * fingerspelled.
+ * Looks up each word in the dictionary, then shows the photos in order. Words
+ * that are not in the book are fingerspelled. A drawn figure can play along,
+ * but it only approximates the signs, so it starts hidden.
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -29,6 +29,9 @@ import {
 
 const getNeutralPose = () => NEUTRAL_POSE;
 
+/** Shortest time a photo stays up at normal speed, long enough to copy it. */
+const MIN_WORD_MS = 2400;
+
 const SAMPLE_SENTENCES = [
   'Hello welcome friend',
   'Good morning Ghana',
@@ -51,6 +54,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
   const [isListening, setIsListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [ttsEnabled, setTtsEnabled] = useState(true);
+  const [showFigure, setShowFigure] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const speedRef = useRef<number>(1.0);
   useEffect(() => {
@@ -124,11 +128,18 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
     return () => {
       ro.disconnect();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      rigRef.current = null;
+    };
+  }, [showFigure]);
+
+  useEffect(
+    () => () => {
       playStateRef.current.isPlaying = false;
       recognitionRef.current?.stop();
       window.speechSynthesis?.cancel();
-    };
-  }, []);
+    },
+    []
+  );
 
   // ── Speech Recognition Support ──────────────────────────────────────────
   useEffect(() => {
@@ -195,12 +206,12 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
     const animate = (now: number) => {
       if (!ps.isPlaying) return;
       const rig = rigRef.current;
-      if (!rig) return;
-
-      const dt = (now - ps.lastTime) * (speedRef.current || 1.0);
+      const seqs = signSequencesRef.current;
+      const length = seqs[ps.sequenceIdx]?.duration ?? MIN_WORD_MS;
+      const pace = Math.min(1, length / MIN_WORD_MS);
+      const dt = (now - ps.lastTime) * (speedRef.current || 1.0) * pace;
       ps.lastTime = now;
 
-      const seqs = signSequencesRef.current;
       if (!seqs.length || ps.sequenceIdx >= seqs.length) {
         ps.isPlaying = false;
         // Rewind, so Play starts the sentence again.
@@ -211,7 +222,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
         setCurrentWordIdx(0);
         // Return to neutral pose when finished
         currentPoseRef.current = getNeutralPose();
-        applyPoseToRig(rig, getNeutralPose());
+        if (rig) applyPoseToRig(rig, getNeutralPose());
         return;
       }
 
@@ -249,7 +260,7 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
       const easedT = easeInOutCubic(t);
       const interpolated = interpolatePose(frame.pose, nextFrame.pose, easedT);
       currentPoseRef.current = interpolated;
-      applyPoseToRig(rig, interpolated);
+      if (rig) applyPoseToRig(rig, interpolated);
 
       requestAnimationFrame(animate);
     };
@@ -388,78 +399,97 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
         </p>
       )}
 
-      <div className="player card">
-        <div>
-          <canvas
-            ref={canvasRef}
-            role="img"
-            aria-label={current ? `Figure signing ${current.word}` : 'Signing figure'}
-          />
-        </div>
+      <div className="player raised">
         {current && (
-          <div className="player-side">
+          <div className="player-photo" key={currentWordIdx}>
             <SequencePicture seq={current} />
-            <div className="player-text" aria-live="polite">
-              <h2 style={{ fontSize: 26 }}>{current.word.toUpperCase()}</h2>
-              <SequenceText seq={current} />
-            </div>
           </div>
         )}
-        <div className="player-controls">
-          <button
-            type="button"
-            className="btn btn-solid"
-            onClick={handlePlay}
-            disabled={signSequences.length === 0}
-          >
-            {isPlaying ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />}
-            {isPlaying ? 'Pause' : 'Play'}
-          </button>
-          <div className="row" style={{ gap: 0 }}>
-            <button type="button" className="icon-btn" aria-label="Start again" onClick={handleRestart}>
-              <RotateCcw size={20} aria-hidden />
-            </button>
+        <div className="player-side">
+          {current && (
+            <div className="player-text" aria-live="polite">
+              <h2>{current.word.toUpperCase()}</h2>
+              <SequenceText seq={current} />
+            </div>
+          )}
+          <div className="player-controls">
             <button
               type="button"
-              className="icon-btn"
-              aria-label="Previous word"
-              disabled={currentWordIdx === 0}
-              onClick={() => showWord(currentWordIdx - 1)}
+              className="btn btn-solid"
+              onClick={handlePlay}
+              disabled={signSequences.length === 0}
             >
-              <SkipBack size={20} aria-hidden />
+              {isPlaying ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />}
+              {isPlaying ? 'Pause' : 'Play'}
             </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Next word"
-              disabled={currentWordIdx >= signSequences.length - 1}
-              onClick={() => showWord(currentWordIdx + 1)}
-            >
-              <SkipForward size={20} aria-hidden />
-            </button>
+            <div className="row" style={{ gap: 0 }}>
+              <button type="button" className="icon-btn" aria-label="Start again" onClick={handleRestart}>
+                <RotateCcw size={20} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Previous word"
+                disabled={currentWordIdx === 0}
+                onClick={() => showWord(currentWordIdx - 1)}
+              >
+                <SkipBack size={20} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Next word"
+                disabled={currentWordIdx >= signSequences.length - 1}
+                onClick={() => showWord(currentWordIdx + 1)}
+              >
+                <SkipForward size={20} aria-hidden />
+              </button>
+            </div>
+            <label className="row push">
+              Speed
+              <select
+                className="field"
+                style={{ width: 'auto' }}
+                value={playbackSpeed}
+                onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
+              >
+                <option value={0.5}>Very slow</option>
+                <option value={0.75}>Slow</option>
+                <option value={1}>Normal</option>
+                <option value={1.5}>Fast</option>
+              </select>
+            </label>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={ttsEnabled}
+                onChange={(e) => setTtsEnabled(e.target.checked)}
+              />
+              Say each word aloud
+            </label>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={showFigure}
+                onChange={(e) => setShowFigure(e.target.checked)}
+              />
+              Show a drawn figure
+            </label>
           </div>
-          <label className="row push">
-            Speed
-            <select
-              className="field"
-              style={{ width: 'auto' }}
-              value={playbackSpeed}
-              onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
-            >
-              <option value={0.5}>Slow</option>
-              <option value={0.75}>Slower</option>
-              <option value={1}>Normal</option>
-              <option value={1.25}>Faster</option>
-            </select>
-          </label>
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={ttsEnabled}
-              onChange={(e) => setTtsEnabled(e.target.checked)}
-            />
-            Say each word aloud
-          </label>
+          {showFigure && (
+            <div className="player-figure">
+              <div>
+                <canvas
+                  ref={canvasRef}
+                  role="img"
+                  aria-label={current ? `Figure signing ${current.word}` : 'Signing figure'}
+                />
+              </div>
+              <p className="small">
+                The figure is a rough guide and is often wrong. Copy the photo.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -499,8 +529,8 @@ export const TextToSignAvatar: React.FC<{ initialText?: string }> = ({ initialTe
       )}
 
       <p className="quiet prose">
-        The figure approximates each sign and does not follow Ghanaian Sign Language grammar. Copy
-        the photo when the two differ.
+        The signs follow the order of your words. Ghanaian Sign Language has its own grammar, so a
+        deaf signer may order them differently.
       </p>
     </>
   );

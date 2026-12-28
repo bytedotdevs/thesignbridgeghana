@@ -834,10 +834,33 @@ select.field {
   }
 }
 
+/* A small raised card. Its corners are tighter so the save button fits. */
 .tile {
   position: relative;
   display: flex;
   flex-direction: column;
+  border: 0;
+  border-radius: 0 28px 28px;
+  box-shadow: var(--shadow);
+}
+
+/* On phones a short row of signs swipes sideways instead of filling the page. */
+@media (max-width: 720px) {
+  .grid.swipe {
+    display: flex;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 4px var(--gutter) 40px;
+    margin-bottom: -28px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+
+  .grid.swipe > li {
+    flex: 0 0 min(42vw, 200px);
+    scroll-snap-align: start;
+  }
 }
 
 .tile-link {
@@ -859,7 +882,7 @@ select.field {
 }
 
 .tile:hover {
-  border-color: var(--charcoal);
+  box-shadow: 0 0 0 2px var(--charcoal), var(--shadow);
 }
 
 .tile:has(.tile-link:focus-visible),
@@ -1201,7 +1224,8 @@ select.field {
   gap: 10px;
 }
 
-.topic-index a {
+.topic-index a,
+.topic-index button {
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
@@ -1213,7 +1237,8 @@ select.field {
   text-decoration: none;
 }
 
-.topic-index a:hover {
+.topic-index a:hover,
+.topic-index button[aria-pressed='true'] {
   background: var(--lime);
   border-color: var(--lime);
 }
@@ -1321,6 +1346,14 @@ select.field {
   scrollbar-width: none;
 }
 
+/* Fade the end of the row where more letters wait to be scrolled to. */
+@media (max-width: 1240px) {
+  .letters {
+    padding-right: 48px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+  }
+}
+
 .letters button {
   flex: none;
   width: 44px;
@@ -1383,6 +1416,68 @@ select.field {
   min-width: min(100%, 320px);
   width: 100%;
   border-radius: 0 var(--leaf) var(--leaf);
+}
+
+.sign-photo .photo {
+  border-radius: inherit;
+}
+
+.zoom-open {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-radius: inherit;
+  cursor: zoom-in;
+  touch-action: pan-y pinch-zoom;
+}
+
+.zoom-mark {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+@media (max-width: 820px) {
+  .zoom-mark {
+    left: 20px;
+  }
+}
+
+.zoom {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--charcoal);
+}
+
+.zoom-pan {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+}
+
+/* As tall as the screen, so on a phone it is wider than the view and pans. */
+.zoom-pan .photo {
+  flex: none;
+  height: 100dvh;
+  margin-inline: auto;
+}
+
+.zoom-close {
+  position: fixed;
+  top: 16px;
+  right: 16px;
 }
 
 .sign h1 {
@@ -1767,6 +1862,52 @@ select.field {
   color: var(--white);
 }
 
+/* ── Saved ──────────────────────────────────────────────────────────────── */
+
+.lists {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.list-name {
+  width: min(100%, 300px);
+}
+
+/* Stays in view while the person picks signs further down. */
+.picking {
+  position: sticky;
+  top: var(--header);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding-block: 12px;
+  background: var(--white);
+}
+
+.picking strong {
+  overflow-wrap: anywhere;
+}
+
+.pick {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--charcoal);
+  border-radius: 50%;
+}
+
+.pick[data-on] {
+  background: var(--lime);
+}
+
 /* ── Schools ────────────────────────────────────────────────────────────── */
 
 .schools {
@@ -1923,83 +2064,63 @@ select.field {
 
 .player {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  overflow: hidden;
 }
 
-.player > :first-child {
-  display: flex;
-  align-items: flex-end;
-  background: var(--wash);
+.player-photo > * {
+  width: 100%;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .player-photo {
+    animation: photo-in 0.18s ease-out;
+  }
+
+  @keyframes photo-in {
+    from {
+      opacity: 0.3;
+    }
+  }
 }
 
 .player-side {
-  border-left: var(--border);
   display: flex;
   flex-direction: column;
-}
-
-.player-side .photo {
-  border-bottom: var(--border);
-}
-
-.player-side .hand-stage {
-  background: var(--lime);
-  border-bottom: var(--border);
-  padding: 20px 16px 6px;
-  flex: 1;
-  display: flex;
-  align-items: flex-end;
-}
-
-.player-text {
-  padding: 14px 16px;
+  justify-content: center;
+  gap: 24px;
+  padding: clamp(18px, 3vw, 44px);
 }
 
 .player-text p {
-  margin-top: 4px;
+  margin-top: 8px;
 }
 
 .player-controls {
-  grid-column: 1 / -1;
-  border-top: var(--border);
-  padding: 12px 16px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
 }
 
-.player-controls .push {
-  margin-left: auto;
+.player-controls label {
+  min-height: 44px;
+}
+
+.player-figure > div {
+  overflow: hidden;
+  border-radius: 0 var(--radius) var(--radius);
+  background: var(--wash);
+}
+
+.player-figure p {
+  margin-top: 8px;
 }
 
 @media (max-width: 760px) {
   .player {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .player-side {
-    border-left: 0;
-    border-top: var(--border);
-    display: grid;
-    grid-template-columns: 130px minmax(0, 1fr);
-  }
-
-  .player-side .photo {
-    border-bottom: 0;
-    border-right: var(--border);
-  }
-
-  .player-side .hand-stage {
-    grid-column: 1 / -1;
-  }
-
-  .player-side .hand-stage + .player-text {
-    grid-column: 1 / -1;
-  }
-
-  .player-controls .push {
-    margin-left: 0;
   }
 }
 

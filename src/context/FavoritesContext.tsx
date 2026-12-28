@@ -13,6 +13,8 @@ interface FavoritesContextType {
   isFavorite: (id: string) => boolean;
   toggleFavorite: (item: { id: string; slug: string; word: string; category: string; image: string }) => void;
   updateNote: (id: string, note: string) => void;
+  toggleInList: (id: string, list: string) => void;
+  deleteList: (list: string) => void;
   exportFavorites: () => void;
   importFavorites: (jsonStr: string) => boolean;
   toasts: ToastMessage[];
@@ -64,6 +66,14 @@ export const FavoritesProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast('Note saved', 'success');
   };
 
+  const toggleInList = (id: string, list: string) =>
+    setFavorites(storageService.toggleInList(id, list));
+
+  const deleteList = (list: string) => {
+    setFavorites(storageService.deleteList(list));
+    showToast(`Deleted the list "${list}"`, 'info');
+  };
+
   const exportFavorites = () => {
     const jsonStr = storageService.exportFavoritesJson();
     const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -97,6 +107,8 @@ export const FavoritesProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         isFavorite,
         toggleFavorite,
         updateNote,
+        toggleInList,
+        deleteList,
         exportFavorites,
         importFavorites,
         toasts,

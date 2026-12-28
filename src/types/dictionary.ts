@@ -55,6 +55,8 @@ export interface FavoriteItem {
   image: string;
   savedAt: string;
   note?: string;
+  /** Names of the person's own lists that hold this sign. */
+  lists?: string[];
 }
 
 export type ViewMode = 'grid' | 'list';

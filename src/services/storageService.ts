@@ -60,6 +60,30 @@ export const storageService = {
     return updated;
   },
 
+  /** Puts a saved sign in one of the person's lists, or takes it out. */
+  toggleInList(id: string, list: string): FavoriteItem[] {
+    return this.changeLists((f) => {
+      if (f.id !== id) return f.lists ?? [];
+      const lists = f.lists ?? [];
+      return lists.includes(list) ? lists.filter((l) => l !== list) : [...lists, list];
+    });
+  },
+
+  /** Removes a list. The signs in it stay saved. */
+  deleteList(list: string): FavoriteItem[] {
+    return this.changeLists((f) => (f.lists ?? []).filter((l) => l !== list));
+  },
+
+  changeLists(listsFor: (item: FavoriteItem) => string[]): FavoriteItem[] {
+    const updated = this.getFavorites().map((f) => ({ ...f, lists: listsFor(f) }));
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to update lists', e);
+    }
+    return updated;
+  },
+
   exportFavoritesJson(): string {
     const favorites = this.getFavorites();
     return JSON.stringify(favorites, null, 2);
@@ -75,7 +99,13 @@ export const storageService = {
 
     const current = this.getFavorites();
     const known = new Set(current.map((f) => f.id));
-    const merged = [...current, ...incoming.filter((f) => !known.has(f.id))];
+    const merged = [
+      ...current.map((f) => {
+        const lists = incoming.find((i) => i.id === f.id)?.lists;
+        return lists ? { ...f, lists: [...new Set([...(f.lists ?? []), ...lists])] } : f;
+      }),
+      ...incoming.filter((f) => !known.has(f.id)),
+    ];
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(merged));
     return merged;
   },
@@ -89,6 +119,8 @@ function isFavoriteItem(value: unknown): value is FavoriteItem {
       (key) => typeof item[key] === 'string'
     ) &&
     (item.note === undefined || typeof item.note === 'string') &&
+    (item.lists === undefined ||
+      (Array.isArray(item.lists) && item.lists.every((l) => typeof l === 'string'))) &&
     // Only photos from this dictionary, never an address from outside.
     (item.image as string).startsWith('/data/dictionary/images/')
   );

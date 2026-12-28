@@ -30,10 +30,11 @@ headwords narrow to 75% width instead of shrinking or breaking.
   square corner. Pair it with `.leaf-end`, which turns the square corner to the
   opposite side. Use it for the few main choices on a page, not for lists.
 - **Card** (`.card`): white, thin border, 18px corners, no shadow. Use it for
-  signs, topics and schools.
-- **Raised card** (`.raised`, `.school`, `.hand-card`, `.topic-card`): a white leaf with `--shadow`. Use it
-  where each card stands alone: schools,
-  letters, numbers and topics.
+  rows and small panels.
+- **Sign tile** (`.tile`): a small raised card with 28px corners. Add `swipe` to a
+  short `.grid` of them to make it one sideways row on phones.
+- **Raised card** (`.raised`, `.school`, `.hand-card`, `.topic-card`): a white leaf
+  with `--shadow`. Use it where each card stands alone.
 - **Back to top** (`BackToTop.tsx`): a small round lime button at the bottom
   right, shown after one screen of scrolling.
 - **Disc** (`.disc`): a white circle with a lime rim that holds a card's icon.
@@ -50,6 +51,8 @@ headwords narrow to 75% width instead of shrinking or breaking.
 - All of it is off for people who ask for reduced motion.
 
 ## Photos
+
+The photo always leads. The drawn figure is a rough guide, so it starts hidden.
 
 `scripts/detect_frames.py` finds the square photo inside each dictionary scan
 and `SignPhoto` crops to it. `scripts/cut_handshapes.py` cuts the letter and

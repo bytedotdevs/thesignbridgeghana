@@ -4,8 +4,9 @@ import { Camera, Pencil, Search } from 'lucide-react';
 import { Fingerspell, handSize, handSrc } from '../components/common/Fingerspell';
 import { Ribbon } from '../components/common/Ribbon';
 import { SignPhoto } from '../components/common/SignPhoto';
-import { Headword, SignRow } from '../components/dictionary/SignTile';
+import { Headword, SignTile } from '../components/dictionary/SignTile';
 import { useDictionary } from '../context/DictionaryContext';
+import { EVERYDAY } from '../data/everyday';
 import { searchService } from '../services/searchService';
 import { GSLSearchIndexItem } from '../types/dictionary';
 import { sentenceCase } from '../utils/text';
@@ -16,8 +17,6 @@ const OPENING_WORD = 'Akwaaba';
 const OPENING_SIGN = 'welcome';
 
 const [waveWidth, waveHeight] = handSize('5');
-
-const EVERYDAY = ['help', 'thankyou', 'school', 'water', 'family', 'hospital'];
 
 const nameParts = (item: GSLSearchIndexItem): string[] =>
   [item.word, item.primaryWord, ...item.synonyms]
@@ -169,10 +168,10 @@ export const HomePage: React.FC = () => {
               See all {total.toLocaleString('en-GH')}
             </Link>
           </div>
-          <ul className="sign-rows">
+          <ul className="grid swipe">
             {EVERYDAY.map((slug) => {
               const item = getSign(slug);
-              return item ? <SignRow key={slug} sign={item} /> : null;
+              return item ? <SignTile key={slug} sign={item} /> : null;
             })}
           </ul>
         </div>
