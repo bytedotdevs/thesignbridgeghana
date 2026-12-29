@@ -42,6 +42,7 @@ await Promise.all(
     page.on('pageerror', (err) => console.error(err.message));
     await page.goto(`${base}/robots.txt`);
     await page.evaluate(async () => {
+      await import('/@vite/env'); // Holds the values that vite.config.ts defines.
       const [detector, matcher] = await Promise.all([
         import('/src/services/signDetector.ts'),
         import('/src/services/signMatcher.ts'),

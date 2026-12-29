@@ -2450,19 +2450,24 @@ input[type='checkbox'] {
 
 .guess-others > div {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 150px));
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 40%), 1fr));
   gap: 12px;
+  max-width: 640px;
   margin-top: 10px;
 }
 
-.guess-others button {
+.guess-others .card {
   display: flex;
   flex-direction: column;
   text-align: left;
 }
 
-.guess-others button:hover {
+.guess-others .card:hover {
   border-color: var(--charcoal);
+}
+
+.none-of-these {
+  margin-top: 14px;
 }
 
 .guess-others .photo {
@@ -2470,7 +2475,7 @@ input[type='checkbox'] {
   border-right: 0;
 }
 
-.guess-others button > span:last-child {
+.guess-others .card > span:last-child {
   padding: 8px 10px;
   font-size: clamp(12px, 3.2vw, 15px);
   font-weight: 600;

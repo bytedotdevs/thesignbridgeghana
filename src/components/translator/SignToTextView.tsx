@@ -29,7 +29,10 @@ interface Overlay {
 
 const FILTERS: Record<VideoFilter, { label: string; css: string }> = {
   normal: { label: 'Normal', css: 'none' },
-  'high-contrast': { label: 'High contrast', css: 'contrast(160%) brightness(110%) saturate(140%)' },
+  'high-contrast': {
+    label: 'High contrast',
+    css: 'contrast(160%) brightness(110%) saturate(140%)',
+  },
   grayscale: { label: 'Black and white', css: 'grayscale(100%) contrast(140%) brightness(95%)' },
   edges: { label: 'Negative', css: 'contrast(240%) invert(90%) hue-rotate(180deg)' },
 };
@@ -112,11 +115,18 @@ export const SignToTextView: React.FC = () => {
         frameRef.current = frame;
       },
       hands: setHandsInView,
-      guess: ({ slug, others }) => {
+      guess: ({ slug, others, sure }) => {
         const sign = bySlugRef.current.get(slug);
         if (!sign) return;
+        const rest = others.flatMap((other) => bySlugRef.current.get(other) ?? []);
+        if (!sure) {
+          // Too close to call, so nothing is written until the signer picks one.
+          setGuess(null);
+          setAlternatives([sign, ...rest]);
+          return;
+        }
         setGuess(sign);
-        setAlternatives(others.flatMap((other) => bySlugRef.current.get(other) ?? []));
+        setAlternatives(rest);
         setWords((prev) => [...prev, sign.word]);
         if (aloudRef.current) speak(sign.word);
       },
@@ -212,12 +222,14 @@ export const SignToTextView: React.FC = () => {
     return () => cancelAnimationFrame(raf);
   }, [live]);
 
-  /** Swaps the last word for one of the other close signs. */
-  const swapGuess = (sign: GSLSearchIndexItem) => {
-    if (!guess) return;
-    setWords((prev) => [...prev.slice(0, -1), sign.word]);
-    setAlternatives((prev) => prev.map((alt) => (alt.slug === sign.slug ? guess : alt)));
+  /** Picks one of the close signs, in place of the last word if one was guessed. */
+  const pick = (sign: GSLSearchIndexItem) => {
+    setWords((prev) => [...(guess ? prev.slice(0, -1) : prev), sign.word]);
+    setAlternatives((prev) =>
+      prev.flatMap((alt) => (alt.slug !== sign.slug ? alt : (guess ?? [])))
+    );
     setGuess(sign);
+    if (aloud && !guess) speak(sign.word);
   };
 
   const sentence = words.join(' ').toLowerCase();
@@ -234,8 +246,8 @@ export const SignToTextView: React.FC = () => {
   return (
     <>
       <p className="note prose">
-        This compares your hands with the dictionary photos and their arrows. It
-        often guesses wrong. Check each guess, and do not rely on it for anything important.
+        This compares your hands with the dictionary photos and their arrows. It often guesses
+        wrong. Check each guess, and do not rely on it for anything important.
       </p>
 
       <div className="card" ref={cardRef}>
@@ -285,7 +297,7 @@ export const SignToTextView: React.FC = () => {
                   : 'Starting the sign detector'
                 : handsInView
                   ? 'Comparing your hands with the photos'
-                  : 'Show one sign and hold it'}
+                  : 'Make one sign, then hold it'}
             </p>
             <div className="row push">
               <button
@@ -356,34 +368,42 @@ export const SignToTextView: React.FC = () => {
         )}
       </div>
 
-      {guess && (
+      {(guess || alternatives.length > 0) && (
         <div className="guess card" aria-live="polite">
-          <SignPhoto sign={guess} alt="" eager />
-          <div>
-            <p>Did you sign this?</p>
-            <h2 style={{ fontSize: 28 }}>{guess.word}</h2>
-            <div className="word-links">
-              <Link className="link" to={`/dictionary/${guess.slug}`} target="_blank">
-                Open in dictionary<span className="sr-only"> (new tab)</span>
-              </Link>
-            </div>
-          </div>
+          {guess && (
+            <>
+              <SignPhoto sign={guess} alt="" eager />
+              <div>
+                <p>Did you sign this?</p>
+                <h2 style={{ fontSize: 28 }}>{guess.word}</h2>
+                <div className="word-links">
+                  <Link className="link" to={`/dictionary/${guess.slug}`} target="_blank">
+                    Open in dictionary<span className="sr-only"> (new tab)</span>
+                  </Link>
+                </div>
+              </div>
+            </>
+          )}
           {alternatives.length > 0 && (
             <div className="guess-others">
-              <p>Or was it one of these?</p>
+              <p>{guess ? 'Or was it one of these?' : 'Which of these did you sign?'}</p>
               <div>
                 {alternatives.map((alt) => (
-                  <button
-                    key={alt.slug}
-                    type="button"
-                    className="card"
-                    onClick={() => swapGuess(alt)}
-                  >
+                  <button key={alt.slug} type="button" className="card" onClick={() => pick(alt)}>
                     <SignPhoto sign={alt} alt="" eager />
                     <span>{alt.word}</span>
                   </button>
                 ))}
               </div>
+              {!guess && (
+                <button
+                  type="button"
+                  className="btn btn-small none-of-these"
+                  onClick={() => setAlternatives([])}
+                >
+                  None of these
+                </button>
+              )}
             </div>
           )}
         </div>
