@@ -4,7 +4,9 @@
  * 1. YOLO finds the person signing, their shoulders and their face, and the
  *    picture is cropped to them.
  * 2. MediaPipe finds the points of both hands in that crop.
- * 3. The hands are compared with every sign's hands, places and arrow.
+ * 3. The hands are compared with every sign's hands and places.
+ * 4. When the hands hold, drop or have moved for long enough, their whole path is
+ *    compared with the arrows too, and that gives the guess.
  *
  * The book has one still photo per sign, so results are guesses.
  */
@@ -13,12 +15,15 @@ import type { HandLandmarker } from '@mediapipe/tasks-vision';
 import { dictionaryService } from './dictionaryService';
 import type { PersonBox } from './personFinder.worker';
 import {
-  closestSigns,
+  closestToReadings,
+  compareWithAll,
+  hasChanged,
   measureHand,
   placeHands,
   unpackSign,
   type Match,
   type Point,
+  type Reading,
   type SignPhoto,
   type SignPose,
 } from './signMatcher';
@@ -44,6 +49,8 @@ export interface Guess {
   slug: string;
   /** The next closest signs. */
   others: string[];
+  /** False when another sign is almost as close, so the signer should choose. */
+  sure: boolean;
 }
 
 type Progress = (fraction: number) => void;
@@ -268,13 +275,17 @@ export async function pictureReader() {
 // ── Reading the camera ───────────────────────────────────────────────────────
 
 const PERSON_EVERY_MS = 500;
-/** A guess needs this long, and this many readings, of the same hands. */
-const WINDOW_MS = 1200;
-const MIN_READINGS = 3;
-/** Share of the readings that must have the sign among their closest. */
-const MIN_SHARE = 0.6;
-const CLOSEST = 6;
+/** A sign is read from when the hands appear, or move on, for at most this long. */
+const LONGEST_SIGN_MS = 2600;
+const SHORTEST_SIGN_MS = 700;
+const MIN_READINGS = 4;
+/** Hands that hold this long have finished the sign. */
+const HOLD_MS = 500;
+/** Moving signs may never hold, so they are guessed after this long. */
+const GUESS_BY_MS = 2200;
 const HANDS_AWAY_MS = 400;
+/** How much closer than the next sign the best one must be. In tests about 9 in 10 were then right. */
+const CLEARLY_CLOSER = 0.04;
 
 const sureness = (match: Match) => 1 - match.distance * 0.75;
 
@@ -321,8 +332,26 @@ export class SignDetector {
     let crop = WHOLE;
     let personAt = -Infinity;
     let handsAt = -Infinity;
-    let readings: { at: number; matches: Match[] }[] = [];
+    let readings: Reading[] = [];
     let lastGuess = '';
+    /** The hands as they were guessed. Nothing new is read until they change. */
+    let held: SignPose | null = null;
+
+    const guess = () => {
+      const matches = guessFrom(readings, signs, this.threshold);
+      const [best, next] = matches;
+      const last = readings[readings.length - 1];
+      if (!best) return;
+      held = last.pose;
+      readings = [];
+      if (best.slug === lastGuess) return;
+      lastGuess = best.slug;
+      this.on.guess({
+        slug: best.slug,
+        others: matches.slice(1).map((m) => m.slug),
+        sure: next.distance - best.distance >= CLEARLY_CLOSER,
+      });
+    };
 
     const findPerson = async () => {
       personAt = performance.now();
@@ -349,8 +378,10 @@ export class SignDetector {
       if (!found.length) {
         if (now - handsAt > HANDS_AWAY_MS) {
           // Lowering the hands ends a word, so the same sign can be made again.
+          if (!held) guess();
           readings = [];
           lastGuess = '';
+          held = null;
           this.on.hands(false);
         }
         return;
@@ -359,15 +390,11 @@ export class SignDetector {
       this.on.hands(true);
       const measured = found.map((hand) => measureHand(hand, aspect));
       const pose = placeHands(measured, bodyOf(person, aspect));
-      readings.push({ at: now, matches: closestSigns(pose, signs, CLOSEST) });
-      readings = readings.filter((r) => now - r.at < WINDOW_MS);
-
-      const ranked = vote(readings, this.threshold);
-      if (ranked.length && ranked[0] !== lastGuess) {
-        lastGuess = ranked[0];
-        this.on.guess({ slug: ranked[0], others: ranked.slice(1, 4) });
-        readings = [];
-      }
+      if (held && !hasChanged(held, pose)) return;
+      held = null;
+      readings.push({ at: now, pose, distances: compareWithAll(pose, signs) });
+      readings = readings.filter((r) => now - r.at < LONGEST_SIGN_MS);
+      if (now - readings[0].at >= GUESS_BY_MS || isHolding(readings)) guess();
     };
 
     // Rests as long as each reading took, so the page stays smooth on slow phones.
@@ -376,11 +403,7 @@ export class SignDetector {
       if (stale()) return;
       try {
         const start = performance.now();
-        if (
-          start >= restUntil &&
-          video.readyState >= video.HAVE_CURRENT_DATA &&
-          video.videoWidth
-        ) {
+        if (start >= restUntil && video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth) {
           read();
           const end = performance.now();
           restUntil = end + Math.min(end - start, 250);
@@ -402,23 +425,18 @@ export class SignDetector {
   }
 }
 
-/** Signs that stayed among the closest across the readings, best first. */
-function vote(readings: { at: number; matches: Match[] }[], threshold: number): string[] {
+/** The closest signs to a finished sign, or none if it is too short or too unlike them all. */
+function guessFrom(readings: Reading[], signs: SignPhoto[], threshold: number): Match[] {
   if (readings.length < MIN_READINGS) return [];
-  if (readings[readings.length - 1].at - readings[0].at < WINDOW_MS * 0.6) return [];
-  const tally = new Map<string, { count: number; best: number; sum: number }>();
-  for (const { matches } of readings) {
-    for (const match of matches) {
-      const entry = tally.get(match.slug) ?? { count: 0, best: 0, sum: 0 };
-      const sure = sureness(match);
-      entry.count += 1;
-      entry.best = Math.max(entry.best, sure);
-      entry.sum += sure;
-      tally.set(match.slug, entry);
-    }
-  }
-  const ranked = [...tally].sort((a, b) => b[1].sum - a[1].sum);
-  const [, top] = ranked[0];
-  if (top.count / readings.length < MIN_SHARE || top.best < threshold) return [];
-  return ranked.map(([slug]) => slug);
+  if (readings[readings.length - 1].at - readings[0].at < SHORTEST_SIGN_MS) return [];
+  const matches = closestToReadings(readings, signs, 4);
+  return sureness(matches[0]) < threshold ? [] : matches;
+}
+
+/** Whether the hands have kept still since HOLD_MS ago. */
+function isHolding(readings: Reading[]): boolean {
+  const last = readings[readings.length - 1];
+  const recent = readings.filter((r) => last.at - r.at <= HOLD_MS);
+  if (recent.length === readings.length) return false;
+  return recent.every((r) => !hasChanged(r.pose, last.pose));
 }

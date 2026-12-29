@@ -2,8 +2,9 @@
  * Compares the hands in a camera frame with the hands in the dictionary photos.
  *
  * It uses the same readings as the signing figure (figures.json): the shape of
- * each hand, where it is beside the body, and the path its arrow shows. A frame
- * is measured the same way, and the signs with the most similar hands win.
+ * each hand, where it is beside the body, and the path its arrow shows. Camera
+ * frames are measured the same way, and the signs with the most similar hands and
+ * movement win.
  */
 
 import { SHAPE_STEPS, along, type StoredArm } from './signingFigure';
@@ -31,13 +32,15 @@ export interface SignPose {
 interface SignHand {
   /** The hand in the photo and, when the photo shows it, how the sign ends. */
   shapes: Float32Array[];
-  /** Places along the arrow, or just one when the hand stays still. */
+  /** Places along the arrow, or just one when no arrow was found. */
   places: [number, number][];
 }
 
 export interface SignPhoto {
   slug: string;
   hands: SignHand[];
+  /** The description says it moves, but its photo shows no path to compare. */
+  pathUnknown: boolean;
 }
 
 const PALM = [0, 5, 9, 13, 17];
@@ -52,9 +55,12 @@ const WEIGHT_SUM = POINT_WEIGHTS.reduce((a, b) => a + b, 0);
 const MISSING_HAND = 0.12;
 /** Cost of each palm length out of place. Shoulders are 150 units apart, a palm about 32. */
 const PALM_UNITS = 32;
-const BETWEEN_HANDS = 0.16;
-const BESIDE_BODY = 0.14;
+const BETWEEN_HANDS = 0.07;
+const BESIDE_BODY = 0.06;
 const NO_BODY = 0.06;
+/** How far, in radians, a hand may be turned from the photo, and what each costs. */
+const MOST_TURN = 0.45;
+const TURN_COST = 0.1;
 
 /** Measures one hand. Points are fractions of a picture `aspect` times as wide as tall. */
 export function measureHand(points: Point[], aspect: number): HandPose {
@@ -153,15 +159,69 @@ export const mirrorPose = (pose: SignPose): SignPose => ({
   })),
 });
 
-function shapeDistance(a: Float32Array, b: Float32Array): number {
-  let sum = 0;
+/** What `shapeDistance` needs to find the best turn of a hand. The same for every sign. */
+type TurnMatrix = [number, number, number, number, number, number];
+const turnMatrices = new WeakMap<Float32Array, TurnMatrix>();
+
+/** The inverse of the hand's inertia, as xx, yy, zz, xy, xz and yz. */
+function turnMatrix(hand: Float32Array): TurnMatrix {
+  const known = turnMatrices.get(hand);
+  if (known) return known;
+  let [a, b, c, d, e, f] = [0, 0, 0, 0, 0, 0];
   for (let i = 0; i < 21; i++) {
-    const dx = a[i * 3] - b[i * 3];
-    const dy = a[i * 3 + 1] - b[i * 3 + 1];
-    const dz = (a[i * 3 + 2] - b[i * 3 + 2]) * DEPTH_WEIGHT;
-    sum += POINT_WEIGHTS[i] * Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const w = POINT_WEIGHTS[i];
+    const [x, y, z] = [hand[i * 3], hand[i * 3 + 1], hand[i * 3 + 2]];
+    a += w * (y * y + z * z);
+    b += w * (x * x + z * z);
+    c += w * (x * x + y * y);
+    d -= w * x * y;
+    e -= w * x * z;
+    f -= w * y * z;
   }
-  return sum / WEIGHT_SUM;
+  const size = a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e) || 1;
+  const matrix: TurnMatrix = [
+    (b * c - f * f) / size,
+    (a * c - e * e) / size,
+    (a * b - d * d) / size,
+    (e * f - d * c) / size,
+    (d * f - e * b) / size,
+    (d * e - a * f) / size,
+  ];
+  turnMatrices.set(hand, matrix);
+  return matrix;
+}
+
+/**
+ * How different two hand shapes are. Nobody holds a hand at exactly the angle in
+ * the photo, so `hand` is first turned a little towards `photo`.
+ */
+function shapeDistance(hand: Float32Array, photo: Float32Array): number {
+  let [tx, ty, tz] = [0, 0, 0];
+  for (let k = 0; k < 63; k += 3) {
+    const w = POINT_WEIGHTS[k / 3];
+    tx += w * (hand[k + 1] * photo[k + 2] - hand[k + 2] * photo[k + 1]);
+    ty += w * (hand[k + 2] * photo[k] - hand[k] * photo[k + 2]);
+    tz += w * (hand[k] * photo[k + 1] - hand[k + 1] * photo[k]);
+  }
+  const [xx, yy, zz, xy, xz, yz] = turnMatrix(hand);
+  let x = xx * tx + xy * ty + xz * tz;
+  let y = xy * tx + yy * ty + yz * tz;
+  let z = xz * tx + yz * ty + zz * tz;
+  const turn = Math.sqrt(x * x + y * y + z * z);
+  const keep = turn > MOST_TURN ? MOST_TURN / turn : 1;
+  x *= keep;
+  y *= keep;
+  z *= keep;
+
+  let sum = 0;
+  for (let k = 0; k < 63; k += 3) {
+    const [hx, hy, hz] = [hand[k], hand[k + 1], hand[k + 2]];
+    const dx = hx + y * hz - z * hy - photo[k];
+    const dy = hy + z * hx - x * hz - photo[k + 1];
+    const dz = (hz + x * hy - y * hx - photo[k + 2]) * DEPTH_WEIGHT;
+    sum += POINT_WEIGHTS[k / 3] * Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+  return sum / WEIGHT_SUM + TURN_COST * turn * keep;
 }
 
 /** Differences in place count up to a limit, since people stand and frame differently. */
@@ -178,7 +238,7 @@ function placeDistance(pose: SignPose, sign: SignHand[], pairs: [number, number]
       const [x, y] = at(j);
       const hand = pose.hands[i];
       total += pose.placed
-        ? (BESIDE_BODY * place((hand.x - x) / PALM_UNITS, (hand.y - y) / PALM_UNITS, 6)) /
+        ? (BESIDE_BODY * place((hand.x - x) / PALM_UNITS, (hand.y - y) / PALM_UNITS, 4)) /
           pairs.length
         : NO_BODY / pairs.length;
     }
@@ -204,7 +264,16 @@ export function poseDistance(pose: SignPose, sign: SignHand[]): number {
   if (!pose.hands.length || !sign.length) return Infinity;
   const options: [number, number][][] = [];
   if (pose.hands.length === 2 && sign.length === 2) {
-    options.push([[0, 0], [1, 1]], [[0, 1], [1, 0]]);
+    options.push(
+      [
+        [0, 0],
+        [1, 1],
+      ],
+      [
+        [0, 1],
+        [1, 0],
+      ]
+    );
   } else {
     pose.hands.forEach((_, i) => sign.forEach((__, j) => options.push([[i, j]])));
   }
@@ -230,9 +299,11 @@ const unpackShape = (packed: string) =>
   );
 
 const MOMENTS = 5;
+const WIGGLE_OR_REPEAT = 1 | 2;
 
 export const unpackSign = ([slug, arms]: [string, StoredArm[]]): SignPhoto => ({
   slug,
+  pathUnknown: arms.every((arm) => !arm[6]) && arms.some((arm) => arm[8] & WIGGLE_OR_REPEAT),
   hands: arms.map(([, x, y, , shape, , path, end]) => ({
     shapes: [shape, ...(end ? [end] : [])].map(unpackShape),
     places: path
@@ -249,14 +320,187 @@ export interface Match {
   distance: number;
 }
 
-/** The closest signs to a pose, nearest first, trying both hands as the lead. */
-export function closestSigns(pose: SignPose, signs: SignPhoto[], count: number): Match[] {
-  if (!pose.hands.length) return [];
+const MIRROR_COST = 0.03;
+
+/** How far one frame is from every sign, with either hand as the lead. */
+export function compareWithAll(pose: SignPose, signs: SignPhoto[]): Float32Array {
   const mirrored = mirrorPose(pose);
-  return signs
-    .map(({ slug, hands }) => ({
-      slug,
-      distance: Math.min(poseDistance(pose, hands), poseDistance(mirrored, hands) + 0.03),
+  return Float32Array.from(signs, ({ hands }) =>
+    Math.min(poseDistance(pose, hands), poseDistance(mirrored, hands) + MIRROR_COST)
+  );
+}
+
+const nearestFirst = (signs: SignPhoto[], distances: ArrayLike<number>, count: number): Match[] =>
+  signs
+    .map(({ slug }, i) => ({ slug, distance: distances[i] }))
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, count);
+
+/** The closest signs to a pose, nearest first. */
+export const closestSigns = (pose: SignPose, signs: SignPhoto[], count: number): Match[] =>
+  pose.hands.length ? nearestFirst(signs, compareWithAll(pose, signs), count) : [];
+
+/** How far a hand moves, in palm lengths, or changes shape before it counts as a new pose. */
+const NEW_PLACE = 0.7;
+const NEW_SHAPE = 0.35;
+
+/** Whether the hands moved or changed shape between two frames. A hand that hid did not. */
+export function hasChanged(before: SignPose, now: SignPose): boolean {
+  const [few, many] =
+    before.hands.length <= now.hands.length ? [before.hands, now.hands] : [now.hands, before.hands];
+  // Places cannot be compared if the body was only seen in one of them.
+  const comparable = before.placed === now.placed;
+  return few.some((hand) => {
+    const gap = (other: HandPose) => Math.hypot(other.x - hand.x, other.y - hand.y) / hand.size;
+    const same = many.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+    return (
+      (comparable && gap(same) > NEW_PLACE) || shapeDistance(hand.shape, same.shape) > NEW_SHAPE
+    );
+  });
+}
+
+// ── Movement ─────────────────────────────────────────────────────────────────
+
+/** One camera frame of a sign being made. */
+export interface Reading {
+  at: number;
+  pose: SignPose;
+  /** From `compareWithAll`. */
+  distances: Float32Array;
+}
+
+type Path = [number, number][];
+
+/** Share of the frames that count. The rest are the hands on their way up or down. */
+const FRAMES_USED = 0.5;
+const SHORTLIST = 60;
+const MOVEMENT = 0.12;
+const PATH_UNKNOWN = 0.5;
+const [SHORTEST_MOVE, LONGEST_MOVE] = [250, 1700];
+/** Hands shake a little, so movement below this many units says nothing. */
+const STEADY = 14;
+
+const spread = (path: Path): number => {
+  const xs = path.map(([x]) => x);
+  const ys = path.map(([, y]) => y);
+  return Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+};
+
+const centred = (path: Path): Path => {
+  const x = path.reduce((sum, p) => sum + p[0], 0) / path.length;
+  const y = path.reduce((sum, p) => sum + p[1], 0) / path.length;
+  return path.map((p) => [p[0] - x, p[1] - y]);
+};
+
+interface Track {
+  at: number;
+  point: [number, number];
+}
+
+/** Where the leftmost and rightmost hand went. One entry if only one hand was in view. */
+function handTracks(readings: Reading[]): Track[][] {
+  const both = readings.filter((r) => r.pose.hands.length === 2);
+  const two = both.length > readings.length / 2;
+  const track = (side: 0 | 1): Track[] =>
+    (two ? both : readings).map(({ at, pose }) => {
+      const byX = [...pose.hands].sort((a, b) => a.x - b.x);
+      const hand = byX[Math.min(side, byX.length - 1)];
+      // Without a body to measure by, the hand's own size gives the scale.
+      const scale = pose.placed ? 1 : PALM_UNITS / hand.size;
+      return { at, point: [hand.x * scale, hand.y * scale] };
+    });
+  return two ? [track(0), track(1)] : [track(0)];
+}
+
+/** Every stretch of a track that could be one movement, as evenly timed points. */
+function stretches(track: Track[]): Path[] {
+  const out: Path[] = [];
+  for (let from = 0; from < track.length; from++) {
+    for (let to = from + 2; to < track.length; to++) {
+      const time = track[to].at - track[from].at;
+      if (time < SHORTEST_MOVE) continue;
+      if (time > LONGEST_MOVE) break;
+      let i = from;
+      const path = Array.from({ length: MOMENTS }, (_, m): [number, number] => {
+        const at = track[from].at + (time * m) / (MOMENTS - 1);
+        while (i < to - 1 && track[i + 1].at < at) i++;
+        const [a, b] = [track[i], track[i + 1]];
+        const t = Math.min(1, (at - a.at) / (b.at - a.at || 1));
+        return [
+          a.point[0] + (b.point[0] - a.point[0]) * t,
+          a.point[1] + (b.point[1] - a.point[1]) * t,
+        ];
+      });
+      if (spread(path) > STEADY) out.push(centred(path));
+    }
+  }
+  return out;
+}
+
+/** How unlike a sign's path the closest stretch is: 0 is the same, 1 is unrelated. */
+function pathDistance(made: Path[], path: Path): number {
+  const drawn = centred(path);
+  const size = drawn.reduce((sum, [x, y]) => sum + x * x + y * y, 0) || 1;
+  let best = 1;
+  for (const stretch of made) {
+    // People move further or less far than the arrow, so only its form counts.
+    const dot = stretch.reduce((sum, [x, y], m) => sum + x * drawn[m][0] + y * drawn[m][1], 0);
+    const scale = Math.min(2, Math.max(0.5, dot / size));
+    const gap = stretch.reduce(
+      (sum, [x, y], m) => sum + (x - drawn[m][0] * scale) ** 2 + (y - drawn[m][1] * scale) ** 2,
+      0
+    );
+    best = Math.min(best, Math.sqrt(gap / (size * scale * scale)));
+  }
+  return best;
+}
+
+/** How unlike a sign's movement the hands' movement was, from 0 to 1. */
+function movementDistance(made: Path[][], stillness: number, sign: SignPhoto): number {
+  if (sign.pathUnknown) return PATH_UNKNOWN;
+  const flip = (path: Path): Path => path.map(([x, y]) => [-x, y]);
+  const moving = sign.hands
+    .filter((hand) => hand.places.length > 1)
+    .sort((a, b) => a.places[0][0] - b.places[0][0])
+    .map((hand) => hand.places);
+  if (!moving.length || moving.every((path) => spread(path) < STEADY)) return 1 - stillness;
+  const compare = (paths: Path[]) => {
+    if (paths.length === 2 && made.length === 2) {
+      return (pathDistance(made[0], paths[0]) + pathDistance(made[1], paths[1])) / 2;
+    }
+    return Math.min(...made.flatMap((m) => paths.map((path) => pathDistance(m, path))));
+  };
+  return Math.min(compare(moving), compare([...moving].reverse().map(flip)));
+}
+
+/**
+ * The closest signs to a whole sign made on camera, nearest first. Hand shapes
+ * decide most of it, and movement separates signs whose hands look alike.
+ */
+export function closestToReadings(readings: Reading[], signs: SignPhoto[], count: number): Match[] {
+  if (!readings.length) return [];
+  const used = Math.max(1, Math.ceil(readings.length * FRAMES_USED));
+  const shapes = signs.map((_, i) => {
+    const sorted = readings.map((r) => r.distances[i]).sort((a, b) => a - b);
+    return sorted.slice(0, used).reduce((sum, d) => sum + d, 0) / used;
+  });
+  const bySlug = new Map(signs.map((sign) => [sign.slug, sign]));
+  const shortlist = nearestFirst(signs, shapes, SHORTLIST).map((m) => ({
+    sign: bySlug.get(m.slug)!,
+    distance: m.distance,
+  }));
+
+  const tracks = handTracks(readings);
+  const made = tracks.map(stretches);
+  // The way up and down does not count against a sign that stays still.
+  const middle = tracks.map((t) =>
+    spread(t.slice(Math.floor(t.length / 4), Math.ceil(t.length * 0.9)).map((p) => p.point))
+  );
+  const stillness = 1 - Math.min(1, Math.max(0, Math.max(...middle) - STEADY) / 60);
+  return shortlist
+    .map(({ sign, distance }) => ({
+      slug: sign.slug,
+      distance: distance + MOVEMENT * movementDistance(made, stillness, sign),
     }))
     .sort((a, b) => a.distance - b.distance)
     .slice(0, count);
